@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'self' file: 'unsafe-inline'; base-uri 'none'">
+<title>设备资料检索 · Workplace</title>
+<style id="originalStyles">
+:root { --ink:#182c40; --sub:#586b7e; --blue:#145cc5; --border:#dce4ec; --bg:#f4f7fa; }
+* { box-sizing:border-box }
+body { margin:0; font:14px/1.55 "Microsoft YaHei UI","Segoe UI",sans-serif; color:var(--ink); background:var(--bg) }
+header { background:#102e4a; color:white }
+.frame { width:min(1480px,96%); margin:auto }
+header .frame,.bar,.filters,.results,.pages,.actions,nav button {display:flex;align-items:center;gap:12px}
+header .frame {padding:15px 0;justify-content:space-between}
+header small { color:#bfd4e5;font-size:13px }
+.logo { display:inline-block;width:22px;height:22px;border:5px solid #67d6c3;border-right-color:#91affc;transform:rotate(45deg);margin:0 6px }
+header strong { font:600 18px 'Segoe UI',sans-serif;letter-spacing:.3px }
+h1 {font-size:25px;letter-spacing:.5px;margin:0}
+main {display:grid;grid-template-columns:206px minmax(0,1fr);gap:26px;padding:28px 0}
+aside {align-self:start; position:sticky;top:18px}
+h2 {font-size:13px;margin:0 0 10px 12px;color:var(--sub)}
+button,select,input {font:inherit;color:inherit}
+button,select {cursor:pointer;background:white;border:1px solid var(--border);border-radius:7px;padding:7px 12px}
+button:hover,select:hover {border-color:#84a6d0;color:var(--blue)}
+button:disabled {opacity:.45;cursor:default}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible {outline:3px solid #79b9ff;outline-offset:1px}
+nav button {background:transparent;border:1px solid transparent;justify-content:space-between;width:100%;padding:9px 12px;margin-bottom:3px;text-align:left}
+nav button.selected {background:#e0edff;color:#0b519f;font-weight:600}
+nav button:hover {background:#ebf2fc;border-color:transparent}
+nav small {font-size:12px;font-variant-numeric:tabular-nums}
+.results,.pages {justify-content:space-between;color:var(--sub)}
+.bar {margin:16px 0 12px;position:relative}
+#q {background:white;border:1px solid #b5c5d5;border-radius:10px;padding:13px 16px 13px 46px;width:100%;font-size:16px}
+.lens {position:absolute;left:18px;width:15px;height:15px;border:2px solid #526881;border-radius:50%}
+.lens:after {content:"";position:absolute;background:#526881;width:8px;height:2px;transform:rotate(45deg);left:10px;top:12px}
+.filters {flex-wrap:wrap;gap:10px}
+.filters label {display:flex;align-items:center;gap:5px;color:var(--sub)}
+input[type=checkbox] {accent-color:var(--blue);width:16px;height:16px}
+.filters button {margin-left:auto}
+.results {margin:20px 0 10px;font-size:13px;flex-wrap:wrap}
+.results strong {font-size:15px;color:var(--ink)}
+.sheet {background:white;border:1px solid var(--border);border-radius:11px;overflow:hidden}
+.row {display:grid;grid-template-columns:minmax(0,1fr) 20% 13% 140px;align-items:center;gap:14px;padding:15px 18px;border-top:1px solid #e6ecf2}
+.row:first-child {border-top:0}
+.heading {background:#eaf0f6;font-size:13px;padding:10px 18px;color:#465e72}
+.row:not(.heading):hover {background:#f6faff}
+.row>div {min-width:0;overflow-wrap:anywhere}
+.filename {font-weight:600;color:#124f96;font-size:15px;line-height:1.5}
+a {color:var(--blue);text-decoration:none}
+a:hover {text-decoration:underline}
+.muted {color:var(--sub);font-size:12px;line-height:1.65;margin-top:4px}
+.path {word-break:break-all}
+.model {font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.actions {justify-content:flex-end;gap:12px;white-space:nowrap;font-size:13px}
+.actions button {color:var(--blue);padding:5px 8px}
+.pages {justify-content:center;margin:18px 0}
+.empty {padding:55px 16px;text-align:center;color:var(--sub)}
+aside p {color:var(--sub);font-size:12px;margin:22px 12px;line-height:1.85}
+#notice {position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#123858;color:white;border-radius:8px;padding:12px 22px}
+@media(max-width:1050px) {
+main {grid-template-columns:168px minmax(0,1fr);gap:14px}
+.row {grid-template-columns:minmax(0,1fr) 20% 118px;gap:9px;padding:12px}
+.row>div:nth-child(3){display:none}
+.actions {flex-direction:column;gap:4px}
+}
+@media(max-width:780px) {
+main {display:flex;flex-direction:column;padding:15px 0}
+aside {position:static;width:100%}
+aside p,aside h2,.heading {display:none}
+nav {display:flex;overflow:auto;gap:4px}
+nav button {width:auto;flex-shrink:0}
+.row {grid-template-columns:1fr auto}
+.row>div:nth-child(2) {grid-column:1;grid-row:2}
+.actions {grid-column:2;grid-row:1/3}
+header .frame {flex-wrap:wrap}
+.filters select {max-width:100%}
+}
+</style>
+</head>
+<body>
+<header><div class="frame">
+<div class="bar" style="margin:0"><span class="logo" aria-hidden="true"></span><strong>Workplace</strong></div>
+<small id="stamp">本地索引加载中…</small>
+</div></header>
+<main class="frame">
+<aside>
+<h2>设备类别</h2>
+<nav id="categories" aria-label="设备类别"></nav>
+<p>资料有增删或移动时，双击 shared 下的 refreshDeviceIndex.cmd，完成后刷新此页。</p>
+</aside>
+<section>
+<h1>设备资料检索</h1>
+<div class="bar"><span class="lens" aria-hidden="true"></span>
+<input id="q" type="search" autocomplete="off" aria-label="搜索设备资料" placeholder="输入品牌、型号、订货号或文件名，例如 PLC" autofocus></div>
+<div class="filters">
+<select id="brand" aria-label="品牌"></select>
+<select id="model" aria-label="系列或型号"></select>
+<select id="kind" aria-label="资料类型"></select>
+<label><input type="checkbox" id="all">包含软件配套文件</label>
+<button id="reset">清空筛选</button>
+</div>
+<div class="results"><strong id="count" aria-live="polite"></strong><span>多个关键词用空格分开</span></div>
+<div class="sheet">
+<div class="row heading"><div>文件与位置</div><div>品牌 / 型号</div><div>资料类型</div><div style="text-align:right">操作</div></div>
+<div id="list"><div class="empty">如果索引加载失败，请运行 refreshDeviceIndex.cmd 后重新打开。</div></div>
+</div>
+<div class="pages"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div>
+</section>
+</main>
+<div id="notice" hidden role="status"></div>
+<script src="../system/indexes/deviceSearch/catalog.js"></script>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const {rows,updated} = window.deviceCatalog;
+const [query,brand,model,kind,all] = ['q','brand','model','kind','all'].map(byId);
+const pageSize = 30;
+const mainRows = rows.filter(row => row[4] !== '配套文件');
+const format = n => n.toLocaleString('zh-CN');
+const normalize = s => s.normalize('NFKC').toLowerCase().replace(/通讯/g,'通信').replace(/[\s_./\\()·-]+/g,'');
+const cache = new WeakMap();
+let category = '', page = 0, matches = [];
+byId('stamp').textContent = '本地索引  ·  '+ format(rows.length)+' 个文件  ·  更新于 '+updated;
+function make(tag,text,cls) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  el.textContent = text;
+  return el;
+}
+function hyperlink(text,path,cls) {
+  const el=make('a',text,cls);
+  el.href=path.split('/').map(encodeURIComponent).join('/');
+  el.target='_blank';
+  el.rel='noopener';
+  return el;
+}
+function options(select,items,label) {
+  const previous=select.value;
+  select.replaceChildren(new Option(label,''));
+  for (const value of Array.from(new Set(items)).sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true}))) {
+    select.add(new Option(value,value));
+  }
+  if (items.includes(previous)) select.value=previous;
+}
+const descriptions='设备说明文件';
+function inCategory(row) {
+  return !category || category===row[1] ||
+    (category===descriptions && row[6].includes(descriptions));
+}
+function refreshFilters() {
+  const available=all.checked ? rows : mainRows;
+  const counts=new Map();
+  for (const row of available) {
+    counts.set(row[1],(counts.get(row[1])||0)+1);
+    if(row[1]!==descriptions && row[6].includes(descriptions))
+      counts.set(descriptions,(counts.get(descriptions)||0)+1);
+  }
+  const nav=byId('categories');
+  nav.replaceChildren();
+  for (const name of ['',...Array.from(counts.keys()).sort((a,b)=>a.localeCompare(b,'zh-CN'))]) {
+    const btn=make('button',name||'全部类别',category===name?'selected':'');
+    btn.setAttribute('aria-pressed',category===name);
+    btn.append(make('small',format(name ? counts.get(name) : available.length)));
+    btn.onclick=()=>{category=name;brand.value=model.value=kind.value='';refreshFilters()};
+    nav.append(btn);
+  }
+  const group=available.filter(inCategory);
+  options(brand,group.map(row=>row[2]),'全部品牌');
+  const branded=group.filter(row=>!brand.value || brand.value===row[2]);
+  options(model,branded.filter(row=>row[4]!=='EPLAN 部件').map(row=>row[3]),'全部系列与型号');
+  model.hidden=model.length===1;
+  options(kind,branded.filter(row=>!model.value || model.value===row[3]).map(row=>row[4]),'全部资料类型');
+  search();
+}
+function search() {
+  const terms=query.value.trim().normalize('NFKC')
+    .replace(/(设备说明文件|设备描述|倍福|西门子|康耐视|发那科|库卡|欧姆龙|汇川|雷赛|吉诺|菲尼克斯|扫码器|扫码枪|读码器|机器人|变频器|触摸屏|伺服|通信|通讯|手册|说明书|接线|编程|配置|调试|培训|安装包|焊机|选程|启动|博图|博途|中文)/g,' $1 ')
+    .split(/\s+/).map(normalize).filter(Boolean);
+  const selectedBrand=brand.value, selectedModel=model.value, selectedKind=kind.value;
+  const pool=all.checked ? rows : mainRows;
+  matches=pool.filter(row=>{
+    if (!inCategory(row) || selectedBrand && row[2]!==selectedBrand ||
+        selectedModel && row[3]!==selectedModel || selectedKind && row[4]!==selectedKind) return false;
+    if (!terms.length) return true;
+    if (!cache.has(row)) cache.set(row,normalize(row.slice(0,7).join('|')));
+    return terms.every(term=>cache.get(row).includes(term));
+  });
+  if (terms.length && matches.length<5000) {
+    function score(row) {
+      const file=normalize(row[0].split('/').pop()+' '+row[5]);
+      const protocol=terms.includes('通信') && row[4]==='通信文件' ? 7 : 0;
+      return protocol + 10*terms.filter(t=>file.includes(t)).length + (row[0].includes('/Chinese/')?3:0)
+          + (row[4]==='手册文档'?2:0) - row[0].split('/').length/10;
+    }
+    const weights=new Map(matches.map(row=>[row,score(row)]));
+    matches.sort((a,b)=>weights.get(b)-weights.get(a));
+  }
+  page=0;
+  display();
+}
+function size(bytes) {
+  const units=['B','KB','MB','GB'];
+  let index=0;
+  while (bytes>=1024 && index<units.length-1) {bytes/=1024;index++}
+  return bytes.toFixed(index?1:0)+' '+units[index];
+}
+let noticeTimer;
+async function copyPath(link) {
+  const path=decodeURIComponent(new URL(link.href).pathname).replace(/^\/(?!\/)/,'').replaceAll('/','\\');
+  try {
+    await navigator.clipboard.writeText(path);
+    const notice=byId('notice');
+    notice.textContent='文件路径已复制';
+    notice.hidden=false;
+    clearTimeout(noticeTimer);
+    noticeTimer=setTimeout(()=>notice.hidden=true,1600);
+  } catch {
+    window.prompt('按 Ctrl+C 复制文件路径',path);
+  }
+}
+function display() {
+  const list=byId('list');
+  list.replaceChildren();
+  const start=page*pageSize;
+  const total=Math.max(1,Math.ceil(matches.length/pageSize));
+  byId('count').textContent=format(matches.length)+' 项结果';
+  byId('page').textContent=(page+1)+' / '+total;
+  byId('prev').disabled=page===0;
+  byId('next').disabled=page+1>=total;
+  if (!matches.length) {
+    list.append(make('div',all.checked?'未找到匹配项，请减少关键词或清空筛选。':'未找到常用资料，试试勾选「包含软件配套文件」或清空筛选。','empty'));
+    return;
+  }
+  for (const row of matches.slice(start,start+pageSize)) {
+    const [path,cat,manufacturer,series,type,title,,bytes,mtime]=row;
+    const split=path.lastIndexOf('/')+1;
+    const folder=path.slice(0,split);
+    const item=make('div','','row');
+    const info=make('div','');
+    const link=hyperlink(path.slice(split),path,'filename');
+    info.append(link);
+    if (title) info.append(make('div',title,'muted'));
+    info.append(make('div',folder,'muted path'));
+    const meta=make('div',manufacturer);
+    const models=series.split(' / ');
+    const matched=models.find(m=>query.value.trim() && normalize(query.value).includes(normalize(m)));
+    const summary=type==='EPLAN 部件' && models.length>1 ? (matched||models[0])+' 等 '+models.length+' 个标识' : series;
+    const modelLine=make('div',summary,'muted model');
+    modelLine.title=series;
+    meta.append(modelLine);
+    const details=make('div',type);
+    details.append(make('div',size(bytes),'muted'));
+    details.title=new Date(mtime*1000).toLocaleString('zh-CN');
+    const actions=make('div','','actions');
+    const copy=make('button','复制路径');
+    copy.onclick=()=>copyPath(link);
+    actions.append(hyperlink('文件夹',folder),copy);
+    item.append(info,meta,details,actions);
+    list.append(item);
+  }
+}
+let timer;
+query.oninput=()=>{clearTimeout(timer);timer=setTimeout(search,120)};
+for (const el of [brand,model,all]) el.onchange=refreshFilters;
+kind.onchange=search;
+byId('reset').onclick=()=>{
+  category=query.value=brand.value=model.value=kind.value='';
+  all.checked=false;
+  refreshFilters();
+  query.focus();
+};
+function changePage(delta) {
+  page+=delta;
+  display();
+  window.scrollTo(0,0);
+}
+byId('prev').onclick=()=>changePage(-1);
+byId('next').onclick=()=>changePage(1);
+refreshFilters();
+</script>
+<script src="../system/indexes/deviceSearch/devices.js"></script>
+<script src="../system/indexes/deviceSearch/standalone.js"></script>
+</body>
+</html>

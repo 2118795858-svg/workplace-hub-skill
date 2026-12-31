@@ -1,0 +1,130 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>Workplace · 博图工程对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f8;color:#172f44;font:14px/1.6 "Microsoft YaHei UI",sans-serif}
+header{background:#13283c;color:white;padding:22px 4%;display:flex;align-items:center;gap:24px}
+header b{color:#9ce8d4;letter-spacing:2px}h1{font-size:20px;margin:0}#stamp{margin-left:auto;color:#c5d6e2;font-size:13px}
+main{width:92%;max-width:1580px;margin:24px auto}
+#bar,.controls,.nav,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+button,input,select{font:inherit;border:1px solid #d4e1e7;border-radius:6px;background:white;padding:8px 13px;color:#193d50}
+button,select{cursor:pointer}button:hover,button.on{background:#006e66;color:white;border-color:#006e66}
+button:focus-visible,input:focus,select:focus{outline:2px solid #159990}
+#bar{margin-bottom:14px}#status{color:#496475;font-size:13px;margin-left:auto}
+#notice{background:#e1f1ee;border-radius:8px;padding:13px 18px;font-size:13px;margin-bottom:18px;color:#205752;overflow-wrap:anywhere}
+.controls{margin-bottom:14px}#q{flex:1;min-width:250px}#total{color:#426072}
+#space{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(315px,1fr);gap:18px;align-items:start}
+#list,aside,details{background:white;border:1px solid #dce6ec;border-radius:10px;overflow:hidden}
+#list{max-height:65vh;overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:13px}
+th{position:sticky;top:0;background:#e6edf3;color:#496076;white-space:nowrap}td,th{padding:12px}
+td{border-top:1px solid #edf1f4;overflow-wrap:anywhere}td:nth-child(2){width:44%}
+tbody tr{cursor:pointer}tr:hover{background:#f1f9f8}tr.active{background:#dff4ef;box-shadow:inset 4px 0 #008b7d}
+small{display:block;color:#587184;font-size:12px;line-height:1.65}
+.tag{display:inline-block;padding:2px 6px;border-radius:5px;background:#ebf0f4;color:#4d6278;font-size:12px}
+.ok{background:#daf2e8;color:#006450}.warn{background:#fff0cf;color:#8e4b00}
+aside{padding:19px;overflow-wrap:anywhere}h2{margin:0;font-size:18px}h3{margin:15px 0 3px;font-size:12px;color:#60788a}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 Consolas,"Microsoft YaHei",monospace}
+aside button,.line button{font-size:12px;padding:4px 8px;color:#006e66}a{color:#006e66;text-decoration:underline}
+.line{justify-content:space-between;margin:14px 0 4px}.line b{font-size:12px;color:#587184}
+details{margin-top:18px;padding:14px 18px;font-size:13px;overflow-wrap:anywhere}summary{cursor:pointer;font-weight:bold}
+.empty{padding:40px 22px;text-align:center;color:#526b7b}
+@media(max-width:1020px){#space{grid-template-columns:1fr}#list{max-height:47vh}header{flex-wrap:wrap;gap:10px}#stamp{margin-left:0}}
+</style></head>
+<body><header><b>WORKPLACE</b><h1>博图工程对照</h1><span id="stamp"></span></header>
+<main><div id="bar"><nav class="nav" id="nav"></nav><span id="status"></span></div>
+<div id="notice"></div>
+<div class="controls"><input id="q" type="search" placeholder="搜索项目、工程名、版本、路径或校验值" aria-label="搜索"><select id="project" aria-label="项目"><option value="">全部项目</option></select><select id="tia" aria-label="博图版本"><option value="">所有博图版本</option></select><button id="clear">重置</button><span id="total"></span></div>
+<div id="space"><section id="list"></section><aside id="detail"></aside></div>
+<details id="more"><summary id="summary">来源和扫描范围</summary><div id="scope"></div></details></main>
+<script>
+const D=/*CATALOG*/null;
+const id=s=>document.getElementById(s);
+function add(el,tag,text,cls=""){const t=document.createElement(tag);if(text!=null)t.textContent=text;t.className=cls;el.append(t);return t}
+const label=k=>D.projects[k]||"待认领";
+const name=r=>r.path.split(/[\\/]/).pop();
+const local=p=>D.root+"\\"+p.replaceAll("/","\\");
+const version=r=>r.tia||((r.path.match(/\.z?ap([\d_]+)$/i)||[])[1]||"").replace("_",".");
+const home=r=>r.assigned||r.project||r.key;
+const pending=r=>!home(r)||home(r)==="intake"||r.status==="登记与文件匹配冲突";
+const all=[...D.vm,...D.rows],uncertain=all.filter(pending);
+const vmList=[...D.vm].sort((a,b)=>Number(a.project==="retired")-Number(b.project==="retired")||
+    (a.project||"").localeCompare(b.project||"")||b.modified.localeCompare(a.modified));
+const tabs=[["本机工程",D.rows],["虚拟机盘点",vmList],["待确认",uncertain]];
+let mode=location.hash==="#vm"?1:0;
+id("stamp").textContent="本机盘点   "+D.time.replace("T"," ");
+id("status").textContent=D.inputs.length?D.inputs.length+" 台虚拟机的盘点快照，非实时状态":"尚未导入虚拟机清单";
+for(const [key,title] of Object.entries(D.projects))add(id("project"),"option",title).value=key;
+for(const v of new Set(all.map(version)))add(id("tia"),"option","V"+v).value=v;
+tabs.forEach(([title,rows],i)=>{let b=add(id("nav"),"button",title+"  "+rows.length);b.onclick=()=>{mode=i;reset()}});
+const hint="在虚拟机内运行共享目录下的 scanVm.cmd 并指定要盘点的目录。完成后在本机运行 tiaManager.cmd 刷新。";
+function field(el,title,val,copy=false){
+ if(!val)return;
+ let line=add(el,"div",null,"line");add(line,"b",title);
+ const txt=add(el,"pre",val);
+ if(copy){let b=add(line,"button","复制");b.onclick=async()=>{try{await navigator.clipboard.writeText(val);b.textContent="已复制"}catch(e){let range=document.createRange();range.selectNodeContents(txt);let s=getSelection();s.removeAllRanges();s.addRange(range);b.textContent="按 Ctrl+C"}}}
+}
+function link(el,title,p){const a=add(el,"a",title);a.href="file:///"+local(p).replaceAll("\\","/").split("/").map((x,i)=>i?encodeURIComponent(x):x).join("/");a.target="_blank";a.rel="noopener"}
+function show(r,tr){
+ document.querySelectorAll("tbody tr").forEach(t=>t.classList.toggle("active",t===tr));
+ let el=id("detail");el.replaceChildren();
+ add(el,"h2",name(r));add(el,"small",label(home(r))+"   ·   TIA Portal V"+version(r)+"   ·   "+(r.name||"名称未读取"));
+ if(r.id)field(el,"确认编号",r.id,true);
+ if(r.computer){
+  field(el,"虚拟机工程路径 · "+r.computer,r.path,true);
+  field(el,"文件修改时间 · UTC",r.modified.slice(0,19).replace("T"," "));
+  field(el,"盘点结果",r.status+"   ·   "+r.reason);
+  if(r.warning)field(el,"读取提示",r.warning);
+  for(const p of r.candidates)field(el,"本机候选 · "+r.reason,local(p),true);
+  field(el,"来源",r.source);
+ }else{
+  field(el,"本机文件",local(r.path),true);
+  link(el,"浏览所在目录",r.path.slice(0,r.path.lastIndexOf("/")+1));
+  field(el,"包内入口或工程文件",r.member);
+  if(r.report){field(el,"校验依据","文件 SHA-256 与报告一致");link(el,"查看原始报告",r.report)}
+  if(r.snapshots.length)field(el,"快照清单中同一文件",r.snapshots.join("、"));
+  const related=D.vm.filter(v=>v.candidates.includes(r.path));
+  for(const v of related)field(el,v.computer+" · "+v.reason,v.path,true);
+  if(!related.length)field(el,"虚拟机本地工程","暂无对应盘点记录。");
+
+ }
+ field(el,"说明",r.note);
+ const checks=add(el,"details");add(checks,"summary","校验值 · SHA-256");
+ for(const [k,t] of [["package","完整包"],["ap","工程入口"],["data","System / PEData.plf"]])field(checks,t,r[k],true);
+}
+function draw(){
+ const q=id("q").value.toLowerCase().trim().split(/\s+/);
+ const key=id("project").value,v=id("tia").value;
+ const rows=tabs[mode][1].filter(r=>(!key||home(r)===key)&&(!v||version(r)===v)&&q.every(w=>(label(home(r))+" "+JSON.stringify(r)).toLowerCase().includes(w)));
+ [...id("nav").children].forEach((b,i)=>b.classList.toggle("on",mode===i));
+ id("notice").textContent=mode===0?"工程名、博图版本和归档变更分别核对。点击一行查看路径及匹配依据。":mode===1&&D.vm.length?
+ "本次盘点共 "+D.vm.filter(r=>!r.package&&!/\.zap/i.test(name(r))).length+" 个工程入口，"+D.vm.filter(r=>/\.zap/i.test(name(r))).length+" 份归档，其中 "+D.vm.filter(r=>r.project==="retired").length+" 条已报废。路径推定仅表示项目归属，点击记录查看文件校验结果。":mode===1?hint:"同名、入口相同或无匹配时请核实归属。可将确认编号和项目名称发给 Codex 登记，文件保持原位。";
+ id("total").textContent=rows.length+" 条";
+ const list=id("list");list.replaceChildren();list.scrollTop=0;
+ if(!rows.length){add(list,"div",mode===1&&!D.vm.length?hint:"没有符合条件的记录","empty");id("detail").replaceChildren();add(id("detail"),"p",mode===1?"盘点只读取选定目录下的 AP 工程和 ZAP 归档。":"可重置筛选或切换分类。");return}
+ const tab=add(list,"table"),head=add(add(tab,"thead"),"tr");
+ for(const h of ["所属项目","工程 / 文件","博图","核对状态"])add(head,"th",h);
+ const body=add(tab,"tbody");
+ let initial=rows[0];
+ for(const r of rows){
+  const tr=add(body,"tr");tr.tabIndex=0;
+  const a=add(tr,"td",label(home(r)));add(a,"small",r.computer||home(r)||"");
+  const b=add(tr,"td",name(r));add(b,"small",r.computer&&r.note&&r.status!=="路径推定"?r.note:r.name||"未取到内部名称");
+  add(tr,"td","V"+version(r));
+  const tag=r.computer?r.status:pending(r)?"待认领":r.assigned?"人工登记":r.report?"报告一致":r.package?"已读包内入口":"本机工程";
+  add(add(tr,"td"),"span",tag,"tag "+(pending(r)||r.project==="retired"?"warn":r.report||r.score>=3?"ok":""));
+  tr.onclick=()=>show(r,tr);tr.onkeydown=e=>{if(e.key==="Enter")tr.click()};
+  if(r===initial)show(r,tr)
+ }
+}
+function reset(){for(const key of ["q","project","tia"])id(key).value="";draw()}
+for(const k of ["q","project","tia"])id(k).oninput=draw;
+id("clear").onclick=reset;
+id("summary").textContent="范围与限制   ·   "+D.issues.length+" 项本机扫描提示";
+const scope=id("scope");add(scope,"p",hint);
+add(scope,"p","本机覆盖 projects 下可读取的工程入口、原生归档及 ZIP、RAR、7z 第一层工程。虚拟机清单每台取最近一次。入口和工程数据匹配仍需另核外部资源、现场程序与实际运行状态。");
+for(const row of D.inputs)add(scope,"p",row.computer+"   "+row.utc+"   "+row.roots.join("  ")+"   未能完整读取的目录 "+row.errors);
+for(const issue of D.issues)add(scope,"p",issue);
+draw();
+</script></body></html>

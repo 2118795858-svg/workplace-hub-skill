@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workplace · 工作台</title>
+<link rel="icon" href="arm.svg"><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="devices.css">
+<link rel="stylesheet" href="review.css"><link rel="stylesheet" href="personal.css">
+<link rel="stylesheet" href="inbox.css">
+<link rel="stylesheet" href="filing.css">
+<script src="filing.js" defer></script>
+<script src="personal.js" defer></script><script src="inbox.js" defer></script>
+<script src="devices.js" defer></script><script src="review.js" defer></script><script src="ui.js" defer></script>
+</head>
+<body>
+<aside id="sidebar">
+<div class="brand"><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><path fill="#83d6ff" d="M1 9h8l7 21-4 6-3-1Z"/><path fill="#4189ff" d="M10 35 19 5h8L17 35Z"/><path fill="#c4e6ff" d="M19 5h8l6 21-5 9h-1Z"/><path fill="#66b1ff" d="m27 35 7-26h6l-7 26Z"/></svg>Workplace</div>
+<nav id="nav" aria-label="主导航"></nav>
+<div class="sidefoot" id="foot"></div>
+</aside>
+<button id="shade" aria-label="关闭菜单" hidden></button>
+<main>
+<header><button id="menu" class="icon" aria-label="导航菜单">☰</button><h1 id="title">工作台</h1><span id="today"></span><div class="spacer"></div><div id="toolbar"></div></header>
+<div id="warnings"></div>
+<div id="page"><p class="empty">正在读取本地清单…</p></div>
+</main>
+<dialog id="detail" aria-labelledby="detailTitle"><div class="dialogHead"><h2 id="detailTitle"></h2><button id="close" class="icon" aria-label="关闭">×</button></div><div id="inside"></div></dialog>
+<div id="notice" role="status" hidden></div>
+</body></html>

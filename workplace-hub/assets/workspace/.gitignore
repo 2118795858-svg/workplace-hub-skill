@@ -1,0 +1,15 @@
+*.sqlite*
+*.db
+*.exe
+*.zip
+*.pyc
+**/.personal/
+**/.history/
+**/.reports/
+**/incoming/
+**/assignments/
+**/catalog.js
+/system/tiaManager/*.json
+/system/projectVersions/
+/tiaManager.html
+/projects/intake/

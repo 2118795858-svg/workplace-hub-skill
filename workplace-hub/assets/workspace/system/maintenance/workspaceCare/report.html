@@ -1,0 +1,76 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>工作区检查报告 · Workplace</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f8;color:#183247;font:14px/1.7 "Microsoft YaHei UI",sans-serif}
+header{background:#13283c;color:#f4ffff}main,.head{width:92%;max-width:1250px;margin:auto}.head,.line,.tabs{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.head{padding:20px 0;gap:26px}.head b{color:#9ce8d4;letter-spacing:2px}.head span{margin-left:auto;color:#bfd4e1}
+h1,h2,h3,p{margin:0}h1{font-size:21px}h2{font-size:17px}h3{font-size:15px}main{padding:22px 0 60px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:16px 0}
+section,.card,article,details{background:white;border:1px solid #d8e3ea;border-radius:10px;padding:16px 20px}
+.card b{display:block;font:600 28px/1.4 "Segoe UI",sans-serif;color:#076d64}.card span,small{color:#526c80}small{font-size:13px}
+.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:16px;align-items:start}.tabs{gap:7px;margin:12px 0}
+button{font:inherit;cursor:pointer;border:1px solid #d5e1e5;background:#fff;border-radius:6px;color:#2e4d61;padding:5px 12px}
+button.active,button:hover{background:#006f68;border-color:#006f68;color:#fff}article{margin:10px 0;overflow-wrap:anywhere}
+code,pre{display:block;overflow-wrap:anywhere;white-space:pre-wrap;color:#445f75;background:#f4f7fa;padding:7px 10px;margin:9px 0;font:13px/1.65 Consolas,"Microsoft YaHei UI",monospace}
+.tag{padding:1px 9px;border-radius:5px;font-weight:600;font-size:12px;background:#e5edf3;color:#325270}
+.ok{color:#04655b;background:#d9f3e9}.warn{color:#884600;background:#fff0d2}.bad{color:#a62c2f;background:#ffebeb}
+.step{border-top:1px solid #e0e8ee;margin-top:11px;padding-top:11px}.step .tag{float:right}
+details{margin-top:14px}summary{cursor:pointer;font-weight:bold}table{width:100%;text-align:left;border-collapse:collapse;margin-top:10px}td,th{padding:6px;border-bottom:1px solid #e4ebef}
+#delta{background:#e1f1ee;padding:10px 15px;border-radius:7px;color:#205750}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,1fr)}.head span{margin:0}}
+</style></head><body><header><div class="head"><b>WORKPLACE</b><h1>工作区检查报告</h1><span id="stamp"></span></div></header>
+<main><p id="delta"></p><div id="metrics" class="cards"></div>
+<div class="grid"><div><h2>检查发现</h2><div id="filters" class="tabs"></div><div id="issues"></div></div>
+<section id="steps"><h2>检查范围</h2></section></div>
+<details open><summary>最近一次深度校验</summary><div id="deep"></div></details>
+<details><summary>与上次同类检查相比</summary><div id="changes"></div></details>
+<details><summary>最近 30 次检查</summary><table><thead><tr><th>检查时间</th><th>模式</th><th>风险</th><th>待核对</th><th>提示</th><th>耗时</th></tr></thead><tbody id="history"></tbody></table></details>
+<p style="margin-top:18px"><small>本页为本机报告快照。重新检查后按 F5 刷新。受限目录和实时中转消息未纳入完整性判断。使用工作区根目录 workplaceCare.cmd 运行检查。</small></p>
+</main><script>
+const data=/*REPORT*/null;
+if(!data){document.getElementById("delta").textContent="这是报告模板。请从工作区根目录运行 workplaceCare.cmd 生成报告。"}
+else{
+const el=s=>document.getElementById(s);
+function add(parent,name,text,cls=""){const e=document.createElement(name);e.className=cls;e.textContent=text;parent.append(e);return e}
+const fmt=t=>t.slice(0,19).replace("T"," ");
+const mode=data.deep?"深度检查":"日常检查";
+el("stamp").textContent=fmt(data.time)+"  ·  "+mode+"  ·  "+data.seconds+" 秒";
+el("delta").textContent=data.first?"已建立本次"+mode+"的比较基准。下次同类检查会显示变化。":"与上次同类检查相比，新增 "+data.new.length+" 项，本次未再出现 "+data.gone.length+" 项。";
+for(const title of ["可用空间","文件盘点","目录符合模板","ZAP 归档"]){
+ const card=add(el("metrics"),"div","","card"),n=data.metrics[title];
+ add(card,"span",title);add(card,"b",n===undefined?"未完成":n.toLocaleString()+(title==="目录符合模板"?" / "+data.metrics["工控项目"]:""));
+}
+const colors={"风险":"bad","待核对":"warn","提示":""};
+for(const step of data.steps){
+ const box=add(el("steps"),"div","","step");
+ const flag=data.findings.find(x=>x.area===step.area);
+ add(box,"span",flag?step.issues+" 项":"完成","tag "+(flag?colors[flag.level]:"ok"));
+ add(box,"h3",step.area);add(box,"small",step.summary);
+}
+function draw(btn,level){
+ const parent=el("issues");parent.replaceChildren();
+ for(const b of el("filters").children)b.classList.toggle("active",b===btn);
+ for(const r of data.findings.filter(r=>level==="全部"||r.level===level)){
+  const item=add(parent,"article",""),line=add(item,"div","","line");
+  add(line,"span",r.level,"tag "+colors[r.level]);add(line,"h3",r.title);add(line,"small",r.area);
+  if(data.new.includes([r.area,r.title,r.path].join("|")))add(line,"span","新增","tag ok");
+  if(r.path)add(item,"code",r.path);add(item,"p",r.action);if(r.detail)add(item,"pre",r.detail);
+ }
+ if(!parent.children.length)add(parent,"article","此分类暂无发现。");
+}
+for(const level of ["全部","风险","待核对","提示"]){
+ const n=level==="全部"?data.findings.length:(data.counts[level]||0);
+ const b=add(el("filters"),"button",level+"  "+n);b.onclick=()=>draw(b,level);
+}
+el("filters").firstChild.click();
+const last=data.lastDeep;
+add(el("deep"),"p",last?fmt(last.time)+"  ·  原生归档和项目快照共有 "+last.findings.length+" 项提示或异常。":"尚未执行。请在检查窗口选择深度检查。");
+if(last)for(const r of last.findings)add(el("deep"),"code",r.title+"  "+r.path+"  "+r.detail);
+for(const [title,rows] of [["新增",data.new],["本次未再出现",data.gone]])add(el("changes"),"pre",title+"\n"+(rows.join("\n")||"无"));
+for(const h of data.history){
+ const tr=add(el("history"),"tr","");
+ for(const v of [fmt(h.time),h.mode==="deep"?"深度":"日常",...["风险","待核对","提示"].map(k=>h.counts[k]||0),h.seconds+" 秒"])add(tr,"td",v);
+}
+}
+</script></body></html>
