@@ -111,8 +111,39 @@ def exercise(root):
     print("PASS intake, review, batch filing, history and undo")
 
 
+
+def check_intake(root):
+    helper = INIT.with_name("organize.py")
+    source = root.parent / "sample"
+    source.mkdir()
+    inbox = root / "projects/intake"
+    before = set(inbox.iterdir())
+    a = source / "doc.txt"
+    a.write_text("synthetic data", encoding="utf8")
+    (source / "skip.exe").write_bytes(b"skip")
+    (source / "nested").mkdir()
+    (source / "nested/ignore.pdf").write_bytes(b"skip")
+    args = (helper, "--source", source)
+    assert json.loads(run(*args)) == {"counts": {".txt": 1}, "skipped": 2}
+    item, = json.loads(run(*args, "--list"))["files"]
+    assert item["name"] == a.name and set(inbox.iterdir()) == before
+    a.write_text("modified synthetic data", encoding="utf8")
+    run(*args, "--workspace", root, "--copy", item["id"], ok=False)
+    assert set(inbox.iterdir()) == before
+    key = json.loads(run(*args, "--list"))["files"][0]["id"]
+    run(*args, "--workspace", root, "--copy", key)
+    assert (inbox / a.name).read_bytes() == a.read_bytes()
+    run(*args, "--workspace", root, "--copy", key, ok=False)
+    (source / "native.ap20").write_text("test", encoding="utf8")
+    run(*args, "--list", ok=False)
+    assert set(inbox.iterdir()) == before | {inbox / a.name}
+    print("PASS metadata, explicit copy, stale ID, collision and project protection")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run without -O")
     with tempfile.TemporaryDirectory() as tmp:
-        exercise(Path(tmp) / "试装 space")
+        root = Path(tmp) / "试装 space"
+        exercise(root)
+        check_intake(root)
