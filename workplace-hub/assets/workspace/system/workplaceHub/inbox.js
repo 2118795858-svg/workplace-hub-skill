@@ -1,15 +1,95 @@
 "use strict";
+// Avoid browser navigation when a file is released outside the drop target.
+for(const type of ["dragover","drop"])document.addEventListener(type,e=>{
+ if(current==="inbox"&&e.dataTransfer?.types.includes("Files"))e.preventDefault()
+});
 function inbox(){
  const session=serial,root=div("inbox-view"),body=div("intake-body"),notice=div("intake-feedback");
  const scan=btn("重新识别",()=>load("inboxScan"),"refresh");
- const intro=div("intake-banner",div("intake-symbol",icon("inbox")),
-   div("caption",head("待归档资料"),sub("将文件放入 projects/intake 后重新识别，核对路径并确认后才会移动。")),
-   gap(),scan,btn("打开收件文件夹",()=>folder("intake"),"folder","primary"));
- root.append(intro,notice,body);page.append(root);
+ const picker=el("input");picker.type="file";picker.multiple=true;picker.hidden=true;
+ const chooseFiles=btn("选择文件",()=>picker.click(),"","primary");
+ const dropText=div("caption",head("拖放文件到这里"),sub("支持多选，先复制到收件箱，再审核归档。原文件保留。"));
+ const drop=div("intake-drop",div("intake-symbol",icon("inbox")),dropText,gap(),chooseFiles,picker);
+ const imported=div("import-result");imported.setAttribute("role","status");
+ const intro=div("intake-banner",head("待归档资料"),gap(),scan,btn("打开收件文件夹",()=>folder("intake"),"folder"));
+ root.append(drop,imported,intro,notice,body);page.append(root);
+ let uploading=false;
+ function operationAvailable(){
+  return session===serial&&!dialog.open&&!uploading&&!scan.disabled
+ }
+ function showFiles(files,folders=0){
+  picker.value="";
+  if(!operationAvailable()){toast("请等待当前操作完成");return}
+  if(!files.length){toast("整套目录请用「打开收件文件夹」完整复制");return}
+  if(files.length>50){toast("每次最多选择 50 个文件");return}
+  const summary=div("move-list"),pending=[],skipped=[],names=new Set();
+  if(folders)skipped.push(folders+" 个目录未加入，请在资源管理器整体复制");
+  for(const file of files){
+   const n=file.name.toLowerCase();
+   let reason=!file.size?"空文件":file.size>2*1024**3?"超过 2 GiB":
+    names.has(n)||report?.items.some(i=>i.name.toLowerCase()===n)?"收件箱或本批已有同名项":
+    !/\.(pdf|docx?|xlsx?|pptx?|csv|md|txt|png|jpe?g|dwg|dxf|stp|step|edz|eds|gsd|gsdml|esi|xml|zw1|zip|rar|7z|scl|awl|udt|ls|tp|zap\d+(_\d+)?)$/i.test(n)||
+    ["agents.md","readme.md","skill.md"].includes(n)?"不支持直接导入":"";
+   if(reason)skipped.push(file.name+" · "+reason);
+   else{pending.push(file);names.add(n)}
+   summary.append(div("move-item",bar(el("strong","",file.name),gap(),reason?span("amber","跳过 · "+reason):sub(size(file.size)))))
+  }
+  const button=btn("确认复制 "+pending.length+" 项",()=>{dialog.close();upload(pending,skipped)},"","primary confirm-import");
+  button.disabled=!pending.length;
+  modal("复制到收件箱",sub("仅复制到本机，不覆盖同名文件。完成后会重新识别，当前勾选和临时调整会清空。"),
+    div("move-target",absolute("projects/intake")),summary,
+    ...(folders?[sub("目录请在资源管理器中整套复制，避免拆散配套文件。")]:[]),
+    bar(btn("打开收件文件夹",()=>folder("intake"),"folder"),gap(),btn("取消",()=>dialog.close()),button))
+ }
+ async function upload(files,issues){
+  uploading=true;chooseFiles.disabled=scan.disabled=historyButton.disabled=rulesButton.disabled=true;
+  const status=span("",""),meter=el("progress");meter.max=files.length;meter.value=0;
+  imported.replaceChildren(bar(status,meter));body.inert=true;
+  let copied=0;
+  try{
+   for(const [i,file] of files.entries()){
+    status.textContent="正在复制 "+(i+1)+" / "+files.length+" · "+file.name;
+    try{
+     const r=await fetch("/intake-file",{method:"POST",headers:{"X-Workplace":token,"Content-Type":"application/octet-stream","X-File-Name":encodeURIComponent(file.name)},body:file});
+     if(r.status===403)throw Error("连接已失效，请重新启动工作台");
+     const value=await r.json();
+     if(!r.ok||value.size!==file.size)throw Error(value.error||"请核对收件箱");
+     copied++
+    }catch(e){issues.push(file.name+" · "+(e instanceof TypeError?"传输中断或文件冲突，请核对收件箱":e.message))}
+    meter.value=i+1
+   }
+  }finally{
+   uploading=false;body.inert=false;
+   if(session===serial){
+    const close=btn("关闭",()=>imported.replaceChildren(),"","link");
+    imported.replaceChildren(bar(el("strong","","已复制 "+copied+" 项"+(issues.length?"，跳过或未完成 "+issues.length+" 项":"")),gap(),close),
+      ...issues.map(x=>sub(x)));
+    opts.mode="";opts.q="";viewingHistory=viewingRules=false;
+    await load("inboxScan")
+   }else toast("收件箱已复制 "+copied+" 项，请重新进入查看")
+  }
+ }
+ picker.onchange=()=>showFiles(Array.from(picker.files));
+ root.ondragover=e=>{
+  if(!e.dataTransfer.types.includes("Files"))return;
+  e.preventDefault();e.dataTransfer.dropEffect=operationAvailable()?"copy":"none";
+  if(operationAvailable())drop.classList.add("over")
+ };
+ root.ondragleave=e=>{if(!root.contains(e.relatedTarget))drop.classList.remove("over")};
+ root.ondrop=e=>{
+  e.preventDefault();drop.classList.remove("over");
+  const entries=Array.from(e.dataTransfer.items||[]).filter(x=>x.kind==="file");
+  const files=[];let folders=0;
+  for(const entry of entries){
+   if(entry.webkitGetAsEntry?.()?.isDirectory){folders++;continue}
+   const file=entry.getAsFile();if(file)files.push(file)
+  }
+  showFiles(entries.length?files:Array.from(e.dataTransfer.files),folders)
+ };
  const size=n=>n>=1048576?(n/1048576).toFixed(1)+" MB":n>=1024?(n/1024).toFixed(1)+" KB":n+" B";
  const projectName=key=>data.projects.find(p=>p.key===key)?.name||"待确认";
  const labels={"建议":"有建议","核对":"需核对","重复":"内容重复","保护":"已保护"};
- const chip=i=>span("intake-state is-"+i.state,labels[i.state]);
+ const chip=i=>span("intake-state is-"+i.state,i.copyMode?"保留原件":labels[i.state]);
  const where=i=>i.target?.startsWith("shared/")?"共享设备资料":i.project?projectName(i.project):i.candidates.length?"项目待核对":"归属待确认";
  let report,limit=50;
  const chosen=new Set(),drafts=new Map();
@@ -93,28 +173,27 @@ function inbox(){
    count.textContent=missing?missing+" 项尚未指定位置":"已指定 "+items.length+" 个目标位置";
    check.disabled=!!missing
   }
+  const initial=new Map();
+  for(const i of items)initial.set(i.id,drafts.get(i.id)||defaults(i));
   function pendingChoice(){
-   if(projects.value||routes.value){
-    check.disabled=true;count.textContent="请先应用到本批或还原建议"
-   }else draw()
-  }
-  const projects=select("保持各自归属",data.projects.map(p=>[p.key,p.name]),"",pendingChoice);
-  const routes=select("保持各自类别",Object.keys(report.routes).map(k=>[k,k]),"",pendingChoice);
-  const apply=btn("应用到本批",()=>{
-   if(!projects.value&&!routes.value){toast("请先选择项目或类别");return}
-   if(items.some(i=>drafts.get(i.id).project==="@shared")&&(!projects.value||!routes.value)){
-    toast("本批含共享设备资料，改为项目归档时请同时选择项目和类别");return
+   if([...initial.values()].some(v=>v.project==="@shared")&&!!projects.value!==!!routes.value){
+    check.disabled=true;count.textContent="含共享设备资料，请同时指定项目和归档类别";return
    }
    for(const i of items){
-    const v=drafts.get(i.id);
+    const v=initial.get(i.id);
     drafts.set(i.id,{project:projects.value||v.project,route:routes.value||v.route})
    }
-   projects.value="";routes.value="";draw()
-  });
-  const reset=btn("还原建议",()=>{for(const i of items)drafts.delete(i.id);projects.value="";routes.value="";draw()},"","link");
+   draw()
+  }
+  const projects=select("统一选择项目（可选）",data.projects.map(p=>[p.key,p.name]),"",pendingChoice);
+  const routes=select("统一选择类别（可选）",Object.keys(report.routes).map(k=>[k,k]),"",pendingChoice);
+  const reset=btn("还原建议",()=>{
+   for(const i of items)initial.set(i.id,defaults(i));
+   projects.value="";routes.value="";pendingChoice()
+  },"","link");
   draw();
-  modal("批量审核 · "+items.length+" 项",sub("保留各自建议，或统一指定项目和类别。此处只修改本次预览。"),
-   div("bar batch-fields",projects,routes,apply,reset),lines,
+  modal("批量审核 · "+items.length+" 项",sub("上方选择立即更新整批预览，也可以逐项调整。核对并确认后才会移动。"),
+   div("bar batch-fields",projects,routes,reset),lines,
    div("bar save-plan",count,gap(),btn("取消",()=>dialog.close()),check))
  }
  async function historyView(){
@@ -128,9 +207,9 @@ function inbox(){
    limit=history.limit;
    if(session!==serial||!viewingHistory)return;
    const f=field("搜索文件名、路径、日期或批次"),rows=div("history-list");
-   const states={pending:"待核验",failed:"未移动",skipped:"未执行"};
+   const states={copied:"已复制",pending:"待核验",failed:"未移动",skipped:"未执行"};
    const label=r=>r.undo_pending?"待核验":states[r.state]||(r.parent?"已撤销":r.reversed?"已回退":"已归档");
-   const filters=select("全部记录",[["active","可申请撤销"],["undo","撤销记录"],["problem","异常或未执行"]],"",()=>{chosenUndo.clear();draw()});
+   const filters=select("全部记录",[["active","可申请撤销"],["copies","复制归档"],["undo","撤销记录"],["problem","异常或未执行"]],"",()=>{chosenUndo.clear();draw()});
    const action=btn("撤销所选",()=>undo(Array.from(chosenUndo),action),"refresh","btn undo-selected");
    const summary=sub("");
    const undo=(ids,b)=>preview(ids.map(id=>({id})),true,null,b);
@@ -146,7 +225,7 @@ function inbox(){
    function draw(){
     const q=f.value.trim().toLowerCase(),groups=new Map();
     for(const r of items){
-     if(filters.value==="active"&&!r.undoable||filters.value==="undo"&&!r.parent||filters.value==="problem"&&r.state==="done"&&!r.undo_pending)continue;
+     if(filters.value==="active"&&!r.undoable||filters.value==="undo"&&!r.parent||filters.value==="copies"&&r.state!=="copied"||filters.value==="problem"&&["done","copied"].includes(r.state)&&!r.undo_pending)continue;
      if(![r.source,r.target,r.stamp,r.batch,r.reason].join(" ").toLowerCase().includes(q))continue;
      if(!groups.has(r.batch))groups.set(r.batch,[]);
      groups.get(r.batch).push(r)
@@ -157,7 +236,7 @@ function inbox(){
     if(!groups.size)rows.append(empty(items.length?"没有符合当前筛选的记录":"暂无归档历史。首次确认归档后，文件路径和执行结果会保存在本机。"));
     for(const [batch,group] of groups){
      const first=group[0],eligible=group.filter(r=>r.undoable);
-     const title=bar(el("strong","",first.parent?"撤销归档":"归档"),sub(first.stamp),sub(group.length+" 项"),gap(),sub("批次 "+batch.slice(0,8)));
+     const title=bar(el("strong","",first.parent?"撤销归档":first.state==="copied"?"复制归档":"归档"),sub(first.stamp),sub(group.length+" 项"),gap(),sub("批次 "+batch.slice(0,8)));
      if(eligible.length){
       const all=eligible.every(r=>chosenUndo.has(r.id));
       title.append(btn(all?"取消选择":q||filters.value?"选中本批可见项":"选中本批",()=>{
@@ -171,7 +250,7 @@ function inbox(){
       const name=btn("",()=>detail(r),"","history-name");
       name.append(el("strong","",r.source.split("/").pop()),sub((r.parent?"从 ":"到 ")+(r.parent?r.source:r.target).split("/").slice(0,-1).join("/")));
       const b=btn("撤销",()=>undo([r.id],b),"","link");
-      const style=r.state!=="done"||r.undo_pending?"is-核对":r.undoable?"is-建议":"";
+      const style=!["done","copied"].includes(r.state)||r.undo_pending?"is-核对":r.undoable?"is-建议":"";
       block.append(div("history-item",c,name,span("intake-state "+style,label(r)),r.undoable?b:btn("详情",()=>detail(r),"","link")))
      }
      rows.append(block)
@@ -201,7 +280,42 @@ function inbox(){
   }
   return info
  }
+ function copyReview(i,initial=""){
+  const directory=i.copyMode==="folder";
+  const options=data.projects.map(p=>[p.key,p.name]);
+  if(directory)options.unshift(["@software","共享软件库"]);
+  const target=div("intake-destination"),tip=sub("");
+  const dest=select("选择归属",options,initial||(directory?"@software":i.project),draw);
+  const next=btn("预览复制",async()=>{
+   next.disabled=true;tip.textContent="正在核对文件内容…";
+   try{
+    const plan=await api("inboxCopyPlan",{id:i.id,project:dest.value});
+    if(!dialog.open||!next.isConnected)return;
+    const yes=btn("确认复制归档",async()=>{
+     yes.disabled=true;
+     try{
+      const s=await api("inboxCopyConfirm",{confirm:true,token:plan.token,source:plan.source,target:plan.target});
+      dialog.close();handle(s)
+     }catch(e){yes.disabled=false;toast(e.message)}
+    },"","primary");
+    modal("确认复制归档",sub(plan.count+" 个文件 · "+size(plan.size)+" · 已核对来源"),
+     div("intake-destination",sub("保留原件"),absolute(plan.source)),
+     div("intake-destination approved",sub("新增副本"),absolute(plan.target)),
+     sub("只创建副本，不改博图对照或源文件。复制会记入归档历史，不支持移动撤销。"),
+     bar(btn("返回调整",()=>copyReview(i,dest.value)),gap(),btn("取消",()=>dialog.close()),yes))
+   }catch(e){tip.textContent=e.message}finally{next.disabled=false}
+  },"","primary");
+  function draw(){
+   const k=dest.value;
+   const folder=k==="@software"?"shared/software":k?"projects/industrial-automation/"+k+(directory?"/references":"/automation/plc/backups"):"";
+   next.disabled=!k;tip.textContent="";
+   target.replaceChildren(sub("复制到"),div("",folder?folder+"/"+i.name:"请选择归属项目"))
+  }
+  draw();modal(i.name,explanation(i),sub(directory?"完整复制目录和配套文件。可选共享软件库或项目参考资料。":"保留博图引用路径，只向所选项目的 PLC 备份目录复制一份。"),
+   dest,target,tip,bar(btn("打开收件文件夹",()=>folder("intake"),"folder"),gap(),btn("取消",()=>dialog.close()),next))
+ }
  function edit(i,choice={},returnToBatch=null){
+  if(i.copyMode){copyReview(i);return}
   const info=explanation(i);
   if(i.hold){
    modal(i.name,info,bar(gap(),btn("打开收件文件夹",()=>folder("intake"),"folder")));return
@@ -275,10 +389,10 @@ function inbox(){
    const review=btn("批量审核"+(chosen.size?" ("+chosen.size+")":""),reviewSelection,"edit","primary review-selection");
    review.disabled=!chosen.size;
    selection.replaceChildren(el("label","",toggle,eligible.length>report.limit?"选前 "+report.limit+" 项":"全选可审核项"),
-     sub(eligible.length+" 项可选"),gap(),...chosen.size?[btn("清除选择",()=>{chosen.clear();draw()},"","link")]:[],review);
+     sub(eligible.length+" 项可移动 · "+found.filter(i=>i.copyMode).length+" 项可复制"),gap(),...chosen.size?[btn("清除选择",()=>{chosen.clear();draw()},"","link")]:[],review);
    list.replaceChildren();
    if(!found.length){
-    list.append(empty(items.length?"暂无符合条件的资料":"收件箱为空，放入资料后点击「重新识别」。"));return
+    list.append(empty(items.length?"暂无符合条件的资料":"收件箱为空，可拖入文件或点击「选择文件」。"));return
    }
    list.append(div("intake-row intake-head",...["文件与类型","品牌与型号","归属与建议","审核"].map(t=>span("",t))));
    for(const i of found){
@@ -287,8 +401,8 @@ function inbox(){
     const device=div("caption",span("",i.brand||"—"),sub(i.model||"型号未识别"));
     const advice=div("caption",span("",where(i)),sub(i.hold||i.target||"请选择归属和类别"));
     if(i.recommendation)advice.append(span(i.target?"rule-note":"rule-note caution",i.recommendation));
-    const actions=div("intake-actions",chip(i),link(i.hold?"详情":"审核",()=>edit(i)));
-    const c=checkBox("选择 "+i.name,chosen.has(i.id),!!i.hold,on=>{choose(chosen,i.id,on);draw()});
+    const actions=div("intake-actions",chip(i),link(i.copyMode?"复制归档":i.hold?"详情":"审核",()=>edit(i)));
+    const c=i.copyMode?null:checkBox("选择 "+i.name,chosen.has(i.id),!!i.hold,on=>{choose(chosen,i.id,on);draw()});
     list.append(div("intake-row"+(chosen.has(i.id)?" picked":""),div("intake-file",c,b),device,advice,actions))
    }
   }
@@ -298,7 +412,7 @@ function inbox(){
  }
  function handle(s){
   if(session!==serial)return;
-  scan.disabled=!!s.busy;historyButton.disabled=!!s.busy;rulesButton.disabled=!!s.busy||!s.result;
+  chooseFiles.disabled=scan.disabled=!!s.busy;historyButton.disabled=!!s.busy;rulesButton.disabled=!!s.busy||!s.result;
   chosen.clear();drafts.clear();
   notice.replaceChildren(...(s.message?[div("note",s.message)]:[]));
   if(s.busy){
@@ -312,7 +426,7 @@ function inbox(){
  async function load(op){
   scan.disabled=true;historyButton.disabled=true;rulesButton.disabled=true;
   try{handle(await api(op))}
-  catch(e){if(session===serial){scan.disabled=false;historyButton.disabled=false;body.replaceChildren(div("warn",e.message))}}
+  catch(e){if(session===serial){chooseFiles.disabled=scan.disabled=false;historyButton.disabled=false;body.replaceChildren(div("warn",e.message))}}
  }
  load("inboxScan")
 }

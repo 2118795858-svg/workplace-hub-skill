@@ -208,6 +208,8 @@ class Catalog:
             return self.inbox.start(self.projects,self.data["tia"])
         if op=="inboxStatus":
             return self.inbox.status()
+        if op in ("inboxCopyPlan","inboxCopyConfirm"):
+            return self.inbox.transfer_action(args)
         if op=="inboxHistory":
             return self.inbox.history()
         if op in ("inboxRules","inboxRulePreview","inboxRuleConfirm"):
@@ -420,7 +422,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         s=self.server
-        if (self.path!="/api" or self.headers.get("Host")!=s.host or self.headers.get("Origin")!="http://"+s.host
+        if (self.path not in ("/api","/intake-file") or self.headers.get("Host")!=s.host or self.headers.get("Origin")!="http://"+s.host
                 or not secrets.compare_digest(self.headers.get("X-Workplace","").encode(),s.token.encode())):
             # Avoid resetting a short local POST before Windows sends the rejection.
             try:
@@ -433,6 +435,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403)
         try:
             size=int(self.headers.get("Content-Length","0"))
+            if self.path=="/intake-file":
+                if (self.headers.get("Content-Type")!="application/octet-stream" or
+                        self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length",[]))!=1):
+                    raise ValueError("文件传输格式无效")
+                self.connection.settimeout(60)
+                with LOCK:
+                    box=s.catalog.inbox
+                    if box is None or box.busy:
+                        raise ValueError("请等待收件箱就绪后重试")
+                    s.deadline=time.monotonic()+900
+                # Drain small requests before the filename checks to avoid a Windows TCP reset
+                # when a conflicting or unsupported file is rejected before reading its body.
+                stream=self.rfile
+                if 0<size<=65536:
+                    import io
+                    stream=io.BytesIO(self.rfile.read(size))
+                result=box.receive(stream,self.headers.get("X-File-Name",""),size)
+                return self.send(200,json.dumps(result).encode())
             if not 0<size<=32768:
                 return self.send(400)
             args=json.loads(self.rfile.read(size))

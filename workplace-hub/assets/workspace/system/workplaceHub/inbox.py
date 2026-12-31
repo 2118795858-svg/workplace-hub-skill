@@ -20,6 +20,9 @@ INDEX="system/indexes/workplaceSearch/workplace.sqlite"
 _spec=importlib.util.spec_from_file_location("wpArchiveRules",Path(__file__).with_name("archiveRules.py"))
 archive_rules=importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(archive_rules)
+_transfer_spec=importlib.util.spec_from_file_location("wpTransfer",Path(__file__).with_name("inboxTransfer.py"))
+transfer=importlib.util.module_from_spec(_transfer_spec)
+_transfer_spec.loader.exec_module(transfer)
 
 
 def blocked(st):
@@ -117,6 +120,7 @@ class Inbox:
         self.lock=threading.RLock()
         self.files={}
         self.plans={}
+        self.copy_plan=None
         self.result=None
         self.busy=""
         self.message=""
@@ -137,6 +141,7 @@ class Inbox:
 
     def _begin(self,text,job):
         self.plans.clear()
+        self.copy_plan=None
         self.advisor.pending.clear()
         self.busy=text
         self.result=None
@@ -244,7 +249,12 @@ class Inbox:
                     item["hold"]="跳过联接、隐藏项或特殊路径"
                     continue
                 if stat.S_ISDIR(st.st_mode):
-                    item.update(kind="成套目录",hold="保留完整目录，不拆分内部文件")
+                    item.update(kind="成套目录",hold="整套目录保留原位，可复制全套资料")
+                    if not native and not NATIVE.search(p.name) and transfer.clean(p.name):
+                        item["copyMode"]="folder"
+                        self.files[item["id"]]=item
+                    else:
+                        item["hold"]="请用原工程软件核对并归档"
                     b,m,_=rules.detect(p.name,"","",item["kind"],item["reasons"])
                     item.update(brand=b,model=m)
                     continue
@@ -306,6 +316,10 @@ class Inbox:
                     i["hold"]=i["hold"] or "部分同大小文件无法核对，请刷新索引"
                 if i["names"]:
                     i["reasons"].append("同名文件内容不同，请核对版本")
+                if (i["checked"] and not native and not i["missed"] and
+                        re.fullmatch(r".+\.zap\d+(?:_\d+)?",i["name"],re.I) and
+                        (ROOT+"/"+i["name"]).casefold() in self.registered):
+                    i["copyMode"]="archive"
                 self.advisor.recommend(i,habits)
                 if i["target"] and not i["hold"]:
                     try:
@@ -319,6 +333,17 @@ class Inbox:
         files.sort(key=lambda i:("建议","核对","重复","保护").index(i["state"]))
         return dict(items=[{k:v for k,v in f.items() if not k.startswith("_")} for f in files],
                     routes=self.rules.ROUTES,alternatives=self.alternatives,notices=notices,limit=LIMIT,time=time.strftime("%Y-%m-%d %H:%M"))
+
+    def receive(self,stream,name,size):
+        return transfer.receive(self.local,self.rules,stream,name,size)
+
+    def transfer_action(self,args):
+        with self.lock:
+            if self.busy or not self.result:
+                raise ValueError("请等待识别完成")
+            if args["op"]=="inboxCopyPlan":
+                return transfer.prepare(self,args)
+            return transfer.confirm(self,args)
 
     def _destination(self,folder,name,create=False):
         parts=folder.split("/")
@@ -450,6 +475,7 @@ class Inbox:
             if self.busy or not self.result:
                 raise ValueError("请等待收件箱识别完成")
             self.plans.clear()
+            self.copy_plan=None
             inputs=args.get("items",[] if undo else [args])
             if not isinstance(inputs,list) or not 1<=len(inputs)<=LIMIT:
                 raise ValueError(f"每次请选择 1 至 {LIMIT} 个文件")

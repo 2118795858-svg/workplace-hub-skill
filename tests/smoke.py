@@ -140,6 +140,84 @@ def check_intake(root):
     print("PASS metadata, explicit copy, stale ID, collision and project protection")
 
 
+
+def check_transfers(root):
+    """Exercise the loopback upload endpoint and non-destructive copy plans."""
+    from urllib.parse import quote
+    import hub
+    inbox = root / "projects/intake"
+    folder = inbox / "fixtureKit"
+    folder.mkdir()
+    (folder / "empty").mkdir()
+    (folder / "part.txt").write_bytes(b"synthetic")
+    archive = inbox / "fixture.zap20"
+    archive.write_bytes(b"synthetic-archive")
+    mapping = root / "system/tiaManager/projectMap.json"
+    config = json.loads(mapping.read_text("utf8"))
+    config["rows"] = [{"key":"intake", "path":"projects/intake/fixture.zap20"}]
+    mapping.write_text(json.dumps(config), encoding="utf8")
+    with hub.create() as server:
+        c = server.catalog
+        th = threading.Thread(target=server.serve_forever, daemon=True)
+        th.start()
+        try:
+            c.dispatch(dict(op="inboxScan"))
+            wait(c)
+            def send(name, status, key=server.token, payload=b"sample"):
+                h = HTTPConnection(server.host, timeout=10)
+                h.request("POST", "/intake-file", payload, {
+                    "Origin":"http://" + server.host, "X-Workplace":key,
+                    "X-File-Name":quote(name), "Content-Type":"application/octet-stream"})
+                r = h.getresponse()
+                assert r.status == status, (name, r.status)
+                r.read()
+                h.close()
+            send("test.txt",403,key="invalid")
+            send("../outside.txt",400)
+            send("program.ap20",400)
+            send("示例 #1.txt",200)
+            send("示例 #1.txt",400,payload=b"replacement")
+            assert (inbox / "示例 #1.txt").read_bytes() == b"sample"
+            assert not (inbox.parent / "outside.txt").exists()
+        finally:
+            server.shutdown()
+            th.join()
+
+        def plan(name, project):
+            c.dispatch(dict(op="inboxScan"))
+            result = wait(c)["result"]
+            item = next(i for i in result["items"] if i["name"] == name)
+            assert item["hold"] and item["copyMode"]
+            return c.dispatch(dict(op="inboxCopyPlan", id=item["id"], project=project))
+
+        def confirm(p):
+            c.dispatch(dict(p, op="inboxCopyConfirm", confirm=True))
+            return wait(c)
+
+        preview = plan(folder.name, "@software")
+        assert preview["count"] == 1 and not (root / preview["target"]).exists()
+        (folder / "part.txt").write_bytes(b"updated")
+        confirm(preview)
+        assert not (root / preview["target"]).exists()
+        copy = plan(folder.name, "@software")
+        confirm(copy)
+        assert (root / copy["target"] / "part.txt").read_bytes() == (folder / "part.txt").read_bytes()
+        assert (root / copy["target"] / "empty").is_dir()
+        try:
+            plan(folder.name, "@software")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("An existing destination must block copying")
+        backup = plan(archive.name, "demoCell")
+        confirm(backup)
+        assert (root / backup["target"]).read_bytes() == archive.read_bytes()
+        receipts = c.dispatch(dict(op="inboxHistory"))["items"]
+        copies = [r for r in receipts if r["state"] == "copied"]
+        assert len(copies) == 2 and all(not r["undoable"] for r in copies)
+        print("PASS intake transfer, changed-source guard, whole package, referenced archive and history")
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run without -O")
@@ -147,3 +225,4 @@ if __name__ == "__main__":
         root = Path(tmp) / "试装 space"
         exercise(root)
         check_intake(root)
+        check_transfers(root)

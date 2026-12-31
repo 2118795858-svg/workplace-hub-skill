@@ -52,6 +52,7 @@ workplace-hub/assets/workspace/system/workplaceHub/hub.py
 workplace-hub/assets/workspace/system/workplaceHub/inbox.css
 workplace-hub/assets/workspace/system/workplaceHub/inbox.js
 workplace-hub/assets/workspace/system/workplaceHub/inbox.py
+workplace-hub/assets/workspace/system/workplaceHub/inboxTransfer.py
 workplace-hub/assets/workspace/system/workplaceHub/index.html
 workplace-hub/assets/workspace/system/workplaceHub/intakeRules.py
 workplace-hub/assets/workspace/system/workplaceHub/personal.css
