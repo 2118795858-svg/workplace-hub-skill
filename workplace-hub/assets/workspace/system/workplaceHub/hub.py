@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 IA = "projects/industrial-automation"
@@ -31,6 +31,8 @@ TOOLS = {
     "report": REPORT + ".html",
 }
 DOCS = {
+    "knowledgeGuide":"system/workplaceHub/knowledgeGuide.md",
+    "aiRules":"operations/aiRules/README.md","historicalChecks":"knowledgeBase/checklists/README.md",
     "changes":"system/workplaceHub/CHANGELOG.md",
     "devices":"shared/devices/README.md",
     "intro":"README.md", "help":"system/workplaceHub/README.md",
@@ -444,7 +446,7 @@ class Catalog:
             center,content=self.knowledge
             if op=="obsidian":
                 return center.open_notes(content,local,args.get("key","home"),args.get("action","open"))
-            return center.query(content,center,args.get("q",""),args.get("smart") is True,args.get("terms"))
+            return center.query(content,center,args.get("q",""),args.get("smart") is True,args.get("terms"),args.get("scope","engineering"))
         if op=="query":
             return self.query(args)
         key=args.get("key","")

@@ -115,6 +115,8 @@ def exercise(root):
     print("PASS intake, review, batch filing, history and undo")
     # Disposable sample installation only. The shipped vault contains no examples.
     assert not c.dispatch(dict(op="knowledge"))["items"]
+    assert not c.dispatch(dict(op="knowledge",scope="rules"))["items"]
+    assert any(step["area"]=="知识库健康" and not step["issues"] for step in d["report"]["steps"])
     docs=root/"knowledgeBase"
     demo=docs/"sampleGuide.md"
     sample=root/"shared/programLibrary/exampleDrive.md"
@@ -132,6 +134,47 @@ def exercise(root):
     assert demo.read_text("utf8")=="运动控制 [[exampleDrive]]"
     assert sample.read_text("utf8")=="示例驱动器"
     print("PASS local graph, private lookup, Obsidian links and unchanged originals")
+    rules=root/"operations/aiRules"
+    (rules/"example.md").write_text("虚构样例",encoding="utf8")
+    legacy=docs/"lessonsLearned"
+    (legacy/"old.md").write_text("旧样例",encoding="utf8")
+    def register(folder,row):
+        with (folder/"README.md").open("a",encoding="utf8") as f:
+            f.write("| "+row+" |\n")
+    register(docs,"KB-891 | [示例伺服定位](sampleGuide.md) | 方法 | 有效 | 运动控制 | 核对 | 样例")
+    register(legacy,"AI-892 | [示例检查](old.md) | 预防检查 | 持续检查 | 验证 | 核对 | 样例")
+    register(rules,"AI-893 | [示例规则](example.md) | 预防检查 | 持续检查 | 目录 | 核对 | 样例")
+    register(docs/"checklists","WF-894 | [旧示例](../sampleGuide.md) | 预防检查 | 持续检查 | 历史 | 核对 | 样例")
+    run(root/hub.INDEX/"search.py","--build")
+    c.refresh()
+    def lookup(q="",scope="engineering"):
+        reply=c.dispatch(dict(op="knowledge",q=q,scope=scope,smart=True))
+        assert not reply["warnings"],reply["warnings"]
+        return [i for i in reply["items"] if i["score"]]
+    assert len(lookup())==2 and lookup("KB-891")[0]["field"]=="motionControl"
+    assert not lookup("AI-893") and not lookup("KB-891","rules")
+    assert {i["code"] for i in lookup("","rules")}=={"AI-892","AI-893"}
+    assert [i["code"] for i in lookup("WF-894")]==["WF-894"]
+    assert c.query(dict(group="AI 工作规范",q="example.md"))["items"][0]["path"]=="operations/aiRules/example.md"
+    c.dispatch(dict(op="obsidian",action="sync",key="home"))
+    assert "[[aiRules#AI-892" in (vault/"checks.md").read_text("utf8")
+    manual=vault/"aiRules.md"
+    manual.write_text("hand edited",encoding="utf8")
+    try:
+        c.dispatch(dict(op="obsidian",action="sync",key="home"))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Edited navigation must be protected")
+    assert manual.read_text("utf8")=="hand edited"
+    audit=hub.module("system/maintenance/workspaceCare/care.py","sampleAudit").Audit()
+    audit.area="知识库健康"
+    audit.inventory()
+    assert "AI 规范 2" in audit.knowledge() and not audit.findings,audit.findings
+    register(rules,"AI-893 | [测试](missing.md) | 预防检查 | 待复测 | 示例 | 核对 | 样例")
+    audit.knowledge()
+    assert {"编号重复","登记原文缺失"}<={f["title"] for f in audit.findings}
+    print("PASS scope separation, old IDs, links, manual notes and registry health")
     import zipfile
     stamp = c.dispatch({"op":"inboxStamp"})
     pack = root / "projects/intake/incoming.zip"

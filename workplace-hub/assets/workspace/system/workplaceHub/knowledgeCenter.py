@@ -20,6 +20,51 @@ FOLDERS = {"plc":"PLC","troubleshooting":"故障排查","electrical":"电气设�
 PENDING = {"待复测","待核对","待审核"}
 
 
+FIELDS={
+ "electrical":("电气设计",{"配电设计":"配电|短路|断路器","元件选型":"选型|采购|清单|订货号","安全回路":"安全回路|急停","EPLAN 制图":"eplan|图纸|接线"}),
+ "plc":("PLC 编程",{"工程版本":"归档|备份|版本管理","配方与数据处理":"配方|合并单元格|数据处理","扫码与帧解析":"扫码|dataman|数据帧","报警管理":"报警|alarm","I/O 分配":"i/o|点表|选择开关","程序架构":"程序架构|状态机|模块化"}),
+ "hmi":("人机界面",{"报警与历史记录":"报警|历史记录|alarm","画面与交互":"画面|按钮|权限","变量连接":"变量|通讯|通信"}),
+ "robot":("工业机器人",{"选程与应答":"pns|选程|应答","运动与轨迹":"轨迹|坐标|示教","外部控制":"握手|外部控制|远程"}),
+ "motionControl":("运动控制",{"伺服调试":"伺服|整定","定位与回零":"回零|定位","多轴联动":"同步轴|多轴|插补"}),
+ "communication":("工业通信",{"工业网络":"profinet|ethercat|profibus","数据交换":"modbus|tcp|串口|通信协议","信号握手":"握手|应答"}),
+ "machineVision":("机器视觉",{"读码识别":"扫码|读码|dataman","标定与定位":"标定|定位","图像采集":"图像|光源|曝光"}),
+ "welding":("焊接工艺",{"工艺参数":"热丝|tig|电流|工艺参数","过程控制":"起弧|收弧|送丝|焊接顺序"}),
+ "commissioning":("现场调试",{"联动排查":"扫码|机器人|联动|握手","测试与验收":"验收|测试|仿真","故障定位":"排查|故障|诊断"}),
+ "standards":("工作规范",{"资料归属":"供应商|项目命名|项目归属","版本管理":"归档|恢复|版本管理","验证与汇报":"证据|复测|验证|汇报","目录管理":"目录|分类|整理"}),
+ "other":("待分类",{})
+}
+LEGACY={"PLC":"plc","电气设计":"electrical","设备选型":"electrical","HMI":"hmi","通信":"communication",
+        "机器人":"robot","运动控制":"motionControl","焊接":"welding","机器视觉":"machineVision",
+        "故障排查":"commissioning","工作流程":"standards","AI 工作过程":"standards"}
+
+
+def classify(item):
+    """Use structured metadata before textual hints. Do not infer categories from project names."""
+    parts=PurePosixPath(item["path"]).parts
+    field=LEGACY.get(item["domain"])
+    if not field and parts and parts[0]=="knowledgeBase":
+        field=next((k for k in parts[1:-1] if k in FIELDS),None)
+    text=item["title"]+" "+item["tags"]
+    if not field:
+        for candidate,pattern in (("robot","fanuc|机器人|pns"),("hmi","hmi|触摸屏"),("plc","配方|plc|报警|scl"),
+                                  ("motionControl","伺服|运动控制"),("communication","modbus|profinet|ethercat"),
+                                  ("machineVision","机器视觉|相机"),("electrical","电气|eplan"),("welding","焊接工艺")):
+            if re.search(pattern,text,re.I):
+                field=candidate
+                break
+    field=field or "other"
+    label,topics=FIELDS[field]
+    topic=next((name for name,pattern in topics.items() if re.search(pattern,text,re.I)),"通用" if topics else "待分类")
+    section=item["group"]
+    if section=="rules":
+        bucket=next((title for title,pattern in FIELDS["standards"][1].items()
+                     if re.search(pattern,text,re.I)),"通用规范")
+        return dict(field="rules-"+bucket,discipline=bucket,topic=bucket,section=section)
+    if section=="module" and item["path"].startswith("shared/programLibrary/python/"):
+        return dict(field="tools",discipline="工程辅助工具",topic="Python 工具",section=section)
+    return dict(field=field,discipline=label,topic=topic,section=section)
+
+
 def modules(text, registry, warn):
     section=""
     for line_no,line in enumerate(text.splitlines(),1):
@@ -49,7 +94,7 @@ def match(item,words,engine):
     code=engine.norm(item["code"])
     title=engine.kb_norm(engine.norm(item["title"]))
     parts=[item[key] for key in ("kind","tags","check","evidence","domain","state","path")]
-    parts+=item["projects"]
+    parts+=item["projects"]+[item.get("discipline",""),item.get("topic","")]
     info=engine.kb_norm(" ".join(engine.norm(s) for s in parts))
     text=title+" "+info
     if "dataman" in text:
@@ -90,6 +135,8 @@ def snapshot(catalog,registry,doc):
     rows=[]
     registration=[]
     for name in registry.INDEXES:
+        if name in registry.OPTIONAL and name not in catalog.paths:
+            continue
         text=load(name)
         if not text:
             continue
@@ -100,12 +147,12 @@ def snapshot(catalog,registry,doc):
         if counts[entry.code]!=1:
             warnings.append("编号重复，已跳过 "+entry.code)
             continue
-        group="method" if entry.index==registry.MAIN else "lesson"
+        group=registry.section(entry.index,entry.code)
         if entry.state not in (registry.METHOD if group=="method" else registry.ISSUE):
             warnings.append(entry.code+" 的状态未登记")
             continue
         path=entry.path
-        if not path.startswith(("knowledgeBase/","projects/industrial-automation/","shared/programLibrary/")):
+        if not registry.allowed(group,path):
             warnings.append(entry.code+" 的原文超出资料范围")
             continue
         domain=DOMAINS.get(entry.code.split("-")[0],FOLDERS.get(PurePosixPath(path).parent.name,"综合"))
@@ -117,12 +164,15 @@ def snapshot(catalog,registry,doc):
     existing={row["path"] for row in rows}
     for r in catalog.records:
         if (r.ext!="md" or r.path in existing or r.name.casefold() in ("readme.md","agents.md","skill.md","moduletemplate.md")
-                or not r.path.startswith(("knowledgeBase/","shared/programLibrary/"))):
+                or not r.path.startswith(("knowledgeBase/","shared/programLibrary/","operations/aiRules/"))):
             continue
-        group="module" if r.path.startswith("shared/") else "lesson" if "/lessonsLearned/" in r.path else "method"
+        if r.path.startswith("knowledgeBase/checklists/"):
+            continue
+        group=("rules" if r.path.startswith("operations/aiRules/") else
+               "module" if r.path.startswith("shared/") else "lesson" if "/lessonsLearned/" in r.path else "method")
         rows.append(dict(id="file/"+r.path,title=r.name[:-3],path=r.path,group=group,code="",kind="本地文档",
                          state="未登记",check="",evidence="仅按文件位置收录，请核对原文和适用范围。",
-                         domain="程序模块" if group=="module" else "综合",tags=""))
+                         domain="程序模块" if group=="module" else "AI 工作过程" if group=="rules" else "综合",tags=""))
     records={r.path:r for r in catalog.records if r.ext=="md"}
     seen=set()
     sources={}
@@ -141,12 +191,15 @@ def snapshot(catalog,registry,doc):
         # Only use explicit project paths, never guess from client or supplier names.
         if path not in sources:
             refs=[path]
-            if item["available"] and path.startswith(("knowledgeBase/","shared/programLibrary/")):
+            if item["available"] and path.startswith(("knowledgeBase/","shared/programLibrary/","operations/aiRules/")):
                 documents[path]=load(path)[:64000]
                 refs.extend(registry.target(path,url) for _,url in registry.LINK.findall(documents[path]))
             keys={p.split("/")[2] for p in refs if p.startswith("projects/industrial-automation/")}
             sources[path]=sorted({catalog.projects[k]["name"].split(" · ")[0] for k in keys if k in catalog.projects})
         item["projects"]=sources[path]
+        if not item["available"]:
+            warnings.append((item["code"] or item["title"])+" 的原文未索引，请核对链接并刷新索引")
+        item.update(classify(item))
         items.append(item)
     relations(items,documents,registry)
     text={k:re.sub(r"[\W_]+","",v.casefold()) for k,v in documents.items()}
@@ -247,7 +300,27 @@ def retrieve(content,engine,text,expanded):
     return dict(items=results,warnings=content["warnings"])
 
 
-def query(snapshot,engine,text,smart=False,expanded=None):
+def query(snapshot,engine,text,smart=False,expanded=None,scope="engineering"):
+    if scope not in ("engineering","rules"):
+        raise ValueError("请选工程知识或 AI 工作规范")
+    data=_query(snapshot,engine,text,smart,expanded)
+    explicit=engine.norm(text)
+    selected=[i for i in data["items"] if (i["group"]=="rules")== (scope=="rules")
+              and (i["group"]!="tracking" or explicit==engine.norm(i["code"]))]
+    visible={i["id"] for i in selected}
+    data["items"]=[dict(i,links=[e for e in i["links"] if e["id"] in visible]) for i in selected]
+    fields={k:(title,list(topics)) for k,(title,topics) in FIELDS.items() if k!="standards"}
+    fields["tools"]=("工程辅助工具",["Python 工具"])
+    if scope=="rules":
+        fields={}
+    for item in selected:
+        _,topics=fields.setdefault(item["field"],(item["discipline"],[]))
+        if item["topic"] not in topics:topics.append(item["topic"])
+    data["fields"]=[dict(key=k,label=v[0],topics=v[1]) for k,v in fields.items()]
+    return data
+
+
+def _query(snapshot,engine,text,smart,expanded):
     if not isinstance(text,str) or len(text)>160:
         raise ValueError("请缩短检索词。")
     if smart and text.strip():
@@ -257,9 +330,9 @@ def query(snapshot,engine,text,smart=False,expanded=None):
                 warnings=snapshot["warnings"])
 
 
-# A local navigation view. Only these four pages are managed by the hub.
+# Only signed navigation pages are maintained here.
 VAULT="system/workplaceHub/.local/workplaceNotes"
-SECTIONS={"method":("methods","工程方法"),"lesson":("checks","问题与检查"),"module":("modules","程序模块")}
+SECTIONS={"method":("methods","工程方法"),"lesson":("checks","问题与检查"),"module":("modules","程序模块"),"rules":("aiRules","AI 工作规范")}
 
 
 def note_pages(snapshot,local):
@@ -273,8 +346,8 @@ def note_pages(snapshot,local):
     slots=[]
     targets={"home":("workplace","")}
     for group,(name,title) in SECTIONS.items():
-        entries=[i for i in snapshot["items"] if i["group"]==group]
-        home.append(f"## [[{name}|{title}]]　{len(entries)}")
+        entries=[i for i in snapshot["items"] if i["group"]==group or (group=="lesson" and i["group"]=="tracking")]
+        home.append(f"## [[{name}|{title}]]　{sum(i['group']==group for i in entries)}")
         lines=[f"# {title}","[[workplace|返回导航]]　·　"+"　·　".join(
             f"[[{other}|{label}]]" for other,label in SECTIONS.values() if other!=name)]
         if group=="module":
@@ -289,12 +362,15 @@ def note_pages(snapshot,local):
                 heading+=" · "+hashlib.sha256(key.encode()).hexdigest()[:6]
             targets[key]=(name,heading)
             state=plain(item["state"])
-            home.append(f"- [[{name}#{heading}|{label}]]　{state}")
+            if item["group"]!="tracking":
+                home.append(f"- [[{name}#{heading}|{label}]]　{state}")
+            elif not any(line=="### 历史编号与项目提醒" for line in lines):
+                lines.append("### 历史编号与项目提醒")
             lines.extend([f"## {heading}",f"**{label}**　·　{state}" if item["code"] else state])
             slots.append((name,len(lines),item))
             lines.append("")
             rel=item["path"]
-            if rel.startswith(("knowledgeBase/","shared/programLibrary/")) and rel.lower().endswith(".md"):
+            if rel.startswith(("knowledgeBase/","shared/programLibrary/","operations/aiRules/")) and rel.lower().endswith(".md"):
                 try:
                     source=local(rel)
                     if source.is_file():
@@ -306,11 +382,22 @@ def note_pages(snapshot,local):
         pages[name]=lines
     for name,index,item in slots:
         links=[]
-        for edge in item.get("links",[])[:4]:
+        # Preserve explicit references across sections without mixing in incidental project matches.
+        for edge in item.get("links",[]):
+            if edge.get("rank",3)>2 and (targets[edge["id"]][0]=="aiRules")!=(name=="aiRules"):
+                continue
+            if len(links)>=4:
+                break
             other,heading=targets[edge["id"]]
             links.append(f"[[{other}#{heading}|{heading}]]（{plain(edge['reason'])}）")
         if links:
             pages[name][index]="相关导航 · "+"　".join(links)
+    # Older versions placed AI rules and other non-KB codes under checks.
+    for item in snapshot["items"]:
+        code=item["code"]
+        if code and (item["group"]=="rules" or (item["group"]=="method" and not code.startswith("KB-"))):
+            page,heading=targets[item["id"]]
+            pages["checks"].append(f"## {code}\n\n[[{page}#{heading}|现行条目]]")
     pages={k:"\n\n".join(x for x in lines if x) for k,lines in pages.items()}
     pages["workplace"]="\n\n".join(home)
     return pages,targets
@@ -334,7 +421,7 @@ def sync_pages(folder,pages):
     def marker(body):
         return b"%% Workplace "+hashlib.sha256(body).hexdigest().encode()+b" %%"
     changes=[]
-    for name in ("methods","checks","modules","workplace"):
+    for name in ("methods","checks","modules","aiRules","workplace"):
         dest=folder/(name+".md")
         old=checked(dest)
         body=(pages[name]+"\n\n---\n\n本页由 Workplace 生成。个人笔记请另建文件。\n").encode()

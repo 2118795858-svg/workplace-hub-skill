@@ -11,7 +11,9 @@ workplace-hub/assets/workspace/.gitignore
 workplace-hub/assets/workspace/AGENTS.md
 workplace-hub/assets/workspace/README.md
 workplace-hub/assets/workspace/knowledgeBase/README.md
+workplace-hub/assets/workspace/knowledgeBase/checklists/README.md
 workplace-hub/assets/workspace/knowledgeBase/lessonsLearned/README.md
+workplace-hub/assets/workspace/operations/aiRules/README.md
 workplace-hub/assets/workspace/projectManager.cmd
 workplace-hub/assets/workspace/projects/industrial-automation/README.md
 workplace-hub/assets/workspace/projects/industrial-automation/shared/electrical-selection/README.md
@@ -62,6 +64,7 @@ workplace-hub/assets/workspace/system/workplaceHub/intakeRules.py
 workplace-hub/assets/workspace/system/workplaceHub/knowledgeCenter.css
 workplace-hub/assets/workspace/system/workplaceHub/knowledgeCenter.js
 workplace-hub/assets/workspace/system/workplaceHub/knowledgeCenter.py
+workplace-hub/assets/workspace/system/workplaceHub/knowledgeGuide.md
 workplace-hub/assets/workspace/system/workplaceHub/personal.css
 workplace-hub/assets/workspace/system/workplaceHub/personal.js
 workplace-hub/assets/workspace/system/workplaceHub/personal.py

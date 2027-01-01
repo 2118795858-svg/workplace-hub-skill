@@ -19,7 +19,7 @@ ROOT = HERE.parents[2]
 DB = HERE / "workplace.sqlite"
 DEVICE = HERE.parent / "deviceSearch"
 SCHEMA = 1
-GROUPS = ("项目资料", "设备资料", "工程知识", "程序库", "Skill 与工具", "软件与模板", "其他资料")
+GROUPS = ("项目资料", "设备资料", "工程知识", "程序库", "Skill 与工具", "软件与模板", "其他资料", "AI 工作规范")
 IGNORE = {".git", ".svn", ".vs", ".venv", "node_modules", "__pycache__", ".pytest_cache",
           ".cache", ".ssh", ".aws", ".codex", ".idea", "$recycle.bin", "system volume information"}
 NOISE = {"desktop.ini", "thumbs.db", ".ds_store", "catalog.js", "devices.sqlite"}
@@ -187,7 +187,9 @@ def content(p, parts, ext, st, report):
 
 def classify(parts, ext, name):
     top = parts[0]
-    if parts[:2] == ("shared", "programlibrary"):
+    if parts[:2] == ("operations","airules"):
+        group = GROUPS[7]
+    elif parts[:2] == ("shared", "programlibrary"):
         group = GROUPS[3]
     elif ".agents" in parts or name == "skill.md" or top == "system" or name.endswith((".cmd", ".py", ".ps1")) and top != "projects":
         group = GROUPS[4]

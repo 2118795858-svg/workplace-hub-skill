@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter, defaultdict
 from datetime import datetime
+import importlib.util
 import hashlib
 import html
 import json
@@ -200,6 +201,34 @@ class Audit:
         self.metrics["目录符合模板"]=good
         return f"{good}/{len(projects)} 个项目符合 {len(layout)} 个模板目录要求"
 
+    def knowledge(self):
+        source=INDEX+"/knowledge.py"
+        if source not in self.files:
+            raise ValueError("缺少登记检查工具")
+        spec=importlib.util.spec_from_file_location("knowledgeRegistry",HERE.parents[1]/"indexes/workplaceSearch/knowledge.py")
+        reg=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(reg)
+        def warn(title,key,tip):
+            self.flag("待核对",title,key,tip)
+        ids=set()
+        groups=Counter()
+        pending=0
+        for key in reg.INDEXES:
+            if key not in self.files:
+                if key not in reg.OPTIONAL:
+                    warn("缺少索引",key,"请核对文件位置。")
+                continue
+            for row in reg.parse(key,self.read(key),warn):
+                if row.code in ids:
+                    warn("编号重复",key+" "+row.code,"跨索引使用唯一编号。")
+                ids.add(row.code)
+                if row.path not in self.files:
+                    warn("登记原文缺失",row.path,"核对登记表相对链接和文件位置。")
+                groups[reg.section(key,row.code)]+=1
+                pending+=row.state in ("待核对","待复测","待审核")
+        return ("技术方法 %d，问题与检查 %d，AI 规范 %d，历史入口 %d，待核实 %d。仅统计已登记条目。" %
+                (groups["method"],groups["lesson"],groups["rules"],groups["tracking"],pending))
+
     def documentation(self):
         count=0
         index=defaultdict(list)
@@ -209,7 +238,7 @@ class Audit:
             if not key.lower().endswith(".md"):
                 continue
             if key not in {"README.md","AGENTS.md"} and not key.startswith((
-                    "knowledgeBase/",IA+"/","shared/programLibrary/","shared/devices/README.md",
+                    "knowledgeBase/","operations/aiRules/",IA+"/","shared/programLibrary/","shared/devices/README.md",
                     "system/skillRegistry/","system/indexes/","system/tiaManager/","system/projectManager/",
                     "system/maintenance/workspaceCare/")):
                 continue
@@ -246,7 +275,7 @@ class Audit:
                     continue
                 options=index[path.name.lower()]
                 tip="核对原链接与实际位置。"
-                if key.startswith("knowledgeBase/"):
+                if key.startswith(("knowledgeBase/","operations/aiRules/")):
                     tip="知识库仅报告，不修改。"
                 if options:
                     tip+=" 可核对 "+ "、".join(options[:2])
@@ -434,7 +463,7 @@ class Audit:
     def run(self):
         start=time.monotonic()
         checks=[("盘点与磁盘",self.inventory),("工具入口",self.tools),("项目规范",self.projects),
-                ("文档链接",self.documentation),("工程配套",self.pairs),
+                ("文档链接",self.documentation),("知识库健康",self.knowledge),("工程配套",self.pairs),
                 ("博图对照",self.tia),("原生归档",self.archives),("项目快照",self.versions),
                 ("设备索引",lambda:self.index("设备索引",DEVICE+"/devices.sqlite",True)),
                 ("统一索引",lambda:self.index("统一索引",INDEX+"/workplace.sqlite"))]

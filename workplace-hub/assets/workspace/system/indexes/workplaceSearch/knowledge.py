@@ -7,12 +7,15 @@ from urllib.parse import unquote
 
 MAIN = "knowledgeBase/README.md"
 LESSONS = "knowledgeBase/lessonsLearned/README.md"
-INDEXES = (MAIN, LESSONS)
+RULES = "operations/aiRules/README.md"
+TRACKING = "knowledgeBase/checklists/README.md"
+INDEXES = (MAIN, LESSONS, RULES, TRACKING)
+OPTIONAL = (RULES, TRACKING)
 HEADER = ["编号","记录","类型","状态","关键词","下次检查","依据摘要"]
 ID = re.compile(r"(KB|AI|PLC|ELE|HMI|ROB|WF|COM|VIS|MOT|WLD|SEL)-\d{3,}")
 LINK = re.compile(r"\[([^\]\n]+)\]\(([^)\n]+)\)")
 Entry = namedtuple("Entry","index line code title path kind state tags check evidence")
-METHOD = {"有效","待审核","已废弃"}
+METHOD = {"有效","待审核","已废弃","已复测"}
 ISSUE = {"待核对","待复测","已修正","已复测","持续检查","已废弃"}
 KINDS = {"已确认错误","预防检查","资料冲突","待查现象"}
 
@@ -52,8 +55,31 @@ def parse(key,text,issue):
             issue("登记链接异常",where,"使用本地 Markdown 正文链接。")
             continue
         if (not ID.fullmatch(code) or not code.split("-")[1].strip("0") or
-                code.startswith("KB-") != (key==MAIN)):
+                (key==RULES and not code.startswith("AI-")) or
+                (key==MAIN and (code.startswith("AI-") or kind!="方法")) or
+                (key==LESSONS and code.startswith("KB-"))):
             issue("编号格式错误",where,"检查类别、序号和登记位置。")
+            continue
+        group = section(key,code)
+        if ((group=="method" and state not in METHOD) or
+                (group!="method" and (state not in ISSUE or kind not in KINDS))):
+            issue("类型或状态异常",where,"核对登记类型和状态。")
+            continue
+        if not allowed(group,path):
+            issue("登记范围异常",where,"核对分类与本地原文所在目录。")
             continue
         yield Entry(key,n,code,m[1],path,kind,state,tags,check,evidence)
 
+
+def section(key,code):
+    if key==TRACKING:
+        return "tracking"
+    if key==RULES or code.startswith("AI-"):
+        return "rules"
+    return "method" if key==MAIN else "lesson"
+
+
+def allowed(group,path):
+    if group=="rules":
+        return path.startswith(("operations/aiRules/","knowledgeBase/"))
+    return path.startswith(("knowledgeBase/","projects/industrial-automation/","shared/programLibrary/"))

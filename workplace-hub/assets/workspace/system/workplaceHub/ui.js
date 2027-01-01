@@ -12,6 +12,7 @@ const paths={
  search:"M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5",
  tia:"M3 3h18v13H3zM8 21h8m-4 0v-5M7 11l3-3 3 3 4-4",
  notes:"M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 9.5l9-5",
+ aiRules:"M12 2l8 4v6c0 5-5 9-8 10-3-1-8-5-8-10V6zM8 12l3 3 5-6",
  book:"M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14",
  code:"M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
  skill:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5",
@@ -116,7 +117,7 @@ async function read(key,op="document",previous=null){
  visit("file",d.path)
  }catch(e){toast(e.message)}
 }
-const pages={home:"工作台",chat:"AI 对话",inbox:"资料收件箱",shelf:"收藏与最近",list:"项目仪表盘",search:"资料搜索",device:"设备资料",tia:"博图对照",book:"知识库",code:"程序库",skill:"Skill 管理",review:"重复检测",care:"检查与维护"};
+const pages={home:"工作台",chat:"AI 对话",inbox:"资料收件箱",shelf:"收藏与最近",list:"项目仪表盘",search:"资料搜索",device:"设备资料",tia:"博图对照",book:"知识库",aiRules:"AI 工作规范",code:"程序库",skill:"Skill 管理",review:"重复检测",care:"检查与维护"};
 const remembered={};
 let data,current="home",opts={},serial=0;
 const absolute=path=>data.root+"\\"+path.replaceAll("/","\\");
@@ -248,7 +249,7 @@ async function go(k,args={}){
  if(dialog.open)dialog.close();menu(false);remembered[current]=opts;current=k;opts=args;serial++;
  $("title").textContent=pages[k];document.title=pages[k]+" · Workplace";
  nav();page.replaceChildren();window.scrollTo(0,0);
- if(k==="book"){
+ if(k==="book"||k==="aiRules"){
   const id=serial;
   try{
    await Promise.all([asset("knowledgeCenter.js"),asset("knowledgeCenter.css")]);
@@ -500,7 +501,7 @@ function search(){
   if(values.length||opts.area)line("专业分类","area",values);
   if(opts.area)line("资料类型","topic",Object.entries(tree[opts.area]||{}).sort((a,b)=>b[1]-a[1]))
  }
- const groups=["项目资料","设备资料","工程知识","程序库","Skill 与工具","软件与模板","其他资料"];
+ const groups=["项目资料","设备资料","工程知识","程序库","Skill 与工具","软件与模板","其他资料","AI 工作规范"];
  const groupFilter=select("全部分类",[],"",v=>set("group",v));
  const projectFilter=select("全部项目",[],"",v=>set("key",v));
  const protocol=select("通信协议",[],"",v=>set("protocol",v));

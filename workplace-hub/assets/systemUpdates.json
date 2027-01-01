@@ -1,18 +1,20 @@
 {
-  "system/indexes/workplaceSearch/knowledge.py": "3c8cbfcc44d5a5df1bac587656c0837b0acb2c4b804f79019d05350817a0d005",
-  "system/workplaceHub/CHANGELOG.md": "eda8116717191248bff543c52a0d2d74e97c36510159346f681f41d3e8dd5e83",
-  "system/workplaceHub/README.md": "fadce57908af6f2940b81b19bfecbbceb77097b754738b2c61ee5682eeb4687d",
+  "system/indexes/workplaceSearch/knowledge.py": "1d2394431408792c7c5763aa9f80feb5ec13e2c196cf183f608dda2d6ee20a16",
+  "system/indexes/workplaceSearch/search.py": "c333b8b207d73b569b7419962f087d8bddbbda14ac86329299859b75d255edab",
+  "system/workplaceHub/CHANGELOG.md": "bd28bf55e67809c8a756bd3df75ecccda2e9fe88e21cbf9584fb774a59cae039",
+  "system/workplaceHub/README.md": "96bfa22c622b65af7e4a022fc3e19867855a0d6775dca2a5edf510837cc8d882",
   "system/workplaceHub/aiReview.py": "eaf39115efe7fa21e81cf3f42b3332de8a32502e50d8cbdaef3c6c9d31a76851",
   "system/workplaceHub/filing.js": "0a203863791e2d62b449b84a76b715f4a382a3a631bf36831084e24052dc1b43",
-  "system/workplaceHub/hub.py": "b1af14dbf5542cc2b72c88da74b7cd358bf158cb929fb7f91e1c70cb9bcd0da8",
+  "system/workplaceHub/hub.py": "052a1ef02a88a2dfa61d675ad495d7cc3108bb9cf822ac81a2f4f3da07f9e41b",
   "system/workplaceHub/inbox.css": "77878251fadee63f2215c7d5252bb80feb17057f5895509b161122865ff379f6",
   "system/workplaceHub/inbox.js": "8707777ab60430a78165836ee1bb5a3e2813276a76daee57861386bc9be98744",
   "system/workplaceHub/inbox.py": "7a7467b96fceadd1c3a956dacb75b6f10f264e678deefd2e628ab498b6083233",
   "system/workplaceHub/inboxTransfer.py": "d1f565d7769d004302f556c99ab9a4446cfb0b5b3c2d430c266792e9028f2243",
   "system/workplaceHub/intakeRules.py": "208262fa62d31b8fa371d3c61c9933ac47b908ed53cb13d8cbda76c06c582b72",
-  "system/workplaceHub/knowledgeCenter.css": "fee18a804e05910f23846ce733ee37c4deed92d3ecfc60bf5202c64bdfa20412",
-  "system/workplaceHub/knowledgeCenter.js": "35192d3baf09732918be192b6ecd6579d7dabfae0d0298c405f86147ebb4d79b",
-  "system/workplaceHub/knowledgeCenter.py": "f2a5a7997163985008eecaddcde3e38f83388302f66059ae7f80e8c1991970a0",
+  "system/workplaceHub/knowledgeCenter.css": "6c98b4bc6d6be9210583d4f8c1f577d8dd441d821db94b7d6298c0df6e4c56a4",
+  "system/workplaceHub/knowledgeCenter.js": "8dd53fad723cf3031c1d02b971f9a1397e00b405906032ddafe4d52457399a57",
+  "system/workplaceHub/knowledgeCenter.py": "a9b0b2fcf118af7d044438f09e1adb17ad5327713d0934cc26d35514f6a1c919",
+  "system/workplaceHub/knowledgeGuide.md": "24031e7b3d12a0428153a87f9ba8df2cc1ad5207c31c9185de4fd95ad51a41ad",
   "system/workplaceHub/ui.css": "e0d6fbca3c8d0c273976a4a0911e1222d076cf56ba1ed8a0c0548cd729529d82",
-  "system/workplaceHub/ui.js": "9b5c54ed95ad4ea4c8a78a8982844a4849a4cd30d0b49017f63f75dbba33a954"
+  "system/workplaceHub/ui.js": "ec7553f22a1da8dd5d84c5b5db7688d5c834a702cdd6ea9991ed72100df16e5d"
 }
