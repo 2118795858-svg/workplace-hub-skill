@@ -68,6 +68,9 @@ workplace-hub/assets/workspace/system/workplaceHub/knowledgeGuide.md
 workplace-hub/assets/workspace/system/workplaceHub/personal.css
 workplace-hub/assets/workspace/system/workplaceHub/personal.js
 workplace-hub/assets/workspace/system/workplaceHub/personal.py
+workplace-hub/assets/workspace/system/workplaceHub/projectBrief.css
+workplace-hub/assets/workspace/system/workplaceHub/projectBrief.js
+workplace-hub/assets/workspace/system/workplaceHub/projectBrief.py
 workplace-hub/assets/workspace/system/workplaceHub/review.css
 workplace-hub/assets/workspace/system/workplaceHub/review.js
 workplace-hub/assets/workspace/system/workplaceHub/ui.css

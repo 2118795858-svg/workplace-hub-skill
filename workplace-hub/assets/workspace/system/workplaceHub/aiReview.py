@@ -562,12 +562,22 @@ def dialogue(catalog,args):
         return dict(title=title,note=note,key=key,intent=intent,choices=list(options),items=rows[start:start+6],total=len(rows))
     if not choices and key and key==context and not choice and re.search(r"[一-龥a-z0-9]{2,}项目",q) and not re.search("这个项目|该项目|本项目|当前项目",q):
         name=re.split("项目",q)[0]
-        if re.sub(FILLER+"|这个|当前|本次|在|检查|核对|复核|下|看看|一下","",name):
+        if re.sub(FILLER+"|这个|当前|本次|在|检查|核对|复核|下|看看|一下|汇总|概括|总结|生成|整理","",name):
             return reply("请确认项目范围","未能识别问题里的项目名。",options=catalog.projects.keys())
     if choices:
         return reply("项目名称有多种匹配","请先选定一个项目。",options=choices)
     if re.search("删除|移动|重命名|覆盖|下载到|执行程序|修改程序|自动归档",q):
         return reply("对话仅支持只读查询","可以找资料、核对版本或检查归档位置。")
+    if re.search("项目助手|开工摘要|项目背景|项目概览|项目摘要|(?:汇总|整理|概括|总结)(?:的)?(?:项目)?资料|项目资料汇总|资料概览|项目有什么|资料有哪些缺口|项目还缺|项目资料是否齐全|项目资料是否完整|资料汇总|缺哪些资料|项目情况|项目总结|版本核对|项目简报|项目检查|资料(?:是否|有没有|有无)?(?:齐全|完整|缺失|不全|缺口)|缺(?:少)?(?:什么|哪些|啥)|版本(?:是否|有没有|有无|有|是否有)?(?:冲突|一致|不一致|差异)|未完成的?(?:工作|任务|事项)|还有哪些待办|待办事项|(?:比对|对比|核对).{0,10}(?:bom|io表|点表).{0,8}(?:bom|io表|点表)|(?:表格|清单|点表|bom)比对|项目待办|项目概况|开工检查|检查项目资料",q):
+        if not key:
+            return reply("请选择需要汇总的项目","只读取一个项目的资料。",options=catalog.projects.keys())
+        brief=catalog.brief(key,question)
+        found=sum(bool(r["examples"]) for r in brief["categories"])
+        answer=reply(brief["label"]+" · "+str(found)+" 类资料有候选",brief["summary"],intent="brief")
+        answer["focus"]=brief["focus"]
+        if re.search("比对|对比|核对",q) and re.search("bom|io表|点表|清单|表格",q):
+            answer["note"]="请在项目助手的表格比对页选择两份同类表格。未自动读取或跨类别核对内容。"+chr(10)+answer["note"]
+        return answer
     audit=bool(re.search(AUDIT,q)) and not (re.search(LATEST,q) and re.search(PROGRAM,q) and not re.search("错误|异常|错放",q))
     latest=bool(re.search(LATEST,q) and re.search(PROGRAM,q) or re.search("程序版本|哪个程序最新|正在使用的程序",q) or q in ("最新的呢","最新的","最新","虚拟机呢","本机呢"))
     if not key and (latest or re.search("这个项目|该项目|本项目",q)):

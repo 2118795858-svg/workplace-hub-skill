@@ -241,6 +241,55 @@ def exercise(root):
 
 
 
+    # Deliberately unrelated projects and fictitious documents in a temporary installation.
+    run(mgr,"create","secondCell","独立样例")
+    other=root/hub.IA/"secondCell/electrical/bom/other.csv"
+    other.write_text("型号,数量\nZ99,20",encoding="utf8")
+    io=project/"automation/ioAndNetwork"
+    io.mkdir(exist_ok=True)
+    examples=[io/"one.csv",io/"two.csv",project/"electrical/bom/a.csv",project/"electrical/bom/b.csv"]
+    for file,body in zip(examples,["地址,信号名称\n%I0.0,Run\nQ2.1,Stop","Enable,Bool,I0.0\nStop,Bool,Q2.1",
+        "型号,数量\nA11,2\nB22,1\nB22,3\nC33,=1+1","型号,数量\nA11,3\nD44,5"]):
+        file.write_text(body,encoding="utf8")
+    program=project/"automation/plc/backups/Demo_V2.1.zap20"
+    program.parent.mkdir(parents=True,exist_ok=True)
+    program.write_bytes(b"not an archive")
+    intro=project/"README.md"
+    intro.write_text("# 样例单元\n[找不到](design/missing.txt)\nPLC / plc",encoding="utf8")
+    rel=lambda f:f.relative_to(root).as_posix()
+    (root/"system/tiaManager/projectMap.json").write_text(json.dumps(dict(time="test",projects={"demoCell":"demo"},
+        rows=[dict(key="demoCell",path=rel(program),note="用户确认的最新本机归档")],
+        vm=[dict(project="demoCell",path="Demo_V2.0.ap20",note="用户确认当前使用的虚拟机工作工程")])),encoding="utf8")
+    run(root/hub.INDEX/"search.py","--build")
+    c.refresh()
+    snapshot={p:p.read_bytes() for p in examples+[other,intro,program]}
+    req=dict(op="projectBrief",key="demoCell",task="PLC 编程")
+    a=c.dispatch(req)
+    assert a["focus"]=="plc" and a["hints"]==["PLC"] and len(a["summary"])<=1900
+    assert len(a["categories"])==8 and "secondCell" not in json.dumps(a)
+    assert all(t in a["summary"] for t in ["V2.1","V2.0","版本标识不同","说明链接不可用"])
+    assert c.dispatch(dict(op="inboxAiChat",key="demoCell",question="汇总项目资料"))["intent"]=="brief"
+    assert c.dispatch(dict(op="inboxAiChat",key="",question="检查版本冲突"))["choices"]
+    cmd=root/"system/workplaceHub/projectBrief.py"
+    cli=json.loads(run(cmd,"--project","demoCell","--task","PLC 编程","--json"))
+    assert cli["versions"]==a["versions"] and "secondCell" not in cli["summary"]
+    run(cmd,"--project","..",ok=False)
+    def pair(x,y):return dict(op="compareSheets",key="demoCell",paths=[rel(x),rel(y)])
+    io_diff=c.dispatch(pair(*examples[:2]))
+    assert io_diff["changed"]==1 and io_diff["common"]==2 and io_diff["rows"][0]["key"]=="I0.0"
+    bom_diff=c.dispatch(pair(*examples[2:]))
+    assert bom_diff["changed"]==1 and bom_diff["right"]==1 and bom_diff["skipped"]==[3,0]
+    for bad in [dict(req,key="../secondCell"),dict(req,focus="invalid"),pair(examples[0],examples[2]),pair(examples[3],other)]:
+        try:c.dispatch(bad)
+        except ValueError:pass
+        else:raise AssertionError("Invalid scope accepted")
+    assert all(file.read_bytes()==body for file,body in snapshot.items())
+    examples[0].write_bytes(b"modified")
+    try:c.dispatch(pair(*examples[:2]))
+    except ValueError:pass
+    else:raise AssertionError("Stale file accepted")
+    print("PASS project brief, scoped context, missing references, version checks and read-only sheet comparison")
+
 def check_intake(root):
     helper = INIT.with_name("organize.py")
     source = root.parent / "sample"

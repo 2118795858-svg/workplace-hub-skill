@@ -291,6 +291,15 @@ function searchBox(value,submit){
 }
 const bar=(...a)=>div("bar",...a);
 function link(text,action){const b=btn(text,action,"","link");b.append(icon("arrow"));return b}
+async function openBrief(key,focus="",task=""){
+ if(!key){modal("选择项目",sub("按项目读取本机摘要"),div("paths",...data.projects.map(p=>btn(p.name,()=>openBrief(p.key,focus,task),"folder"))));return}
+ const hold=sub("正在读取项目索引…");
+ modal("项目助手",hold);
+ try{
+  await Promise.all([asset("projectBrief.js"),asset("projectBrief.css")]);
+  if(dialog.open&&hold.isConnected)await window.showBrief(key,focus,task,hold)
+ }catch(e){if(hold.isConnected)hold.textContent=e.message}
+}
 function chat(){
  const names=new Map(data.projects.map(p=>[p.key,p.name]));
  let key=names.has(opts.key)?opts.key:"",turn=0;
@@ -307,7 +316,7 @@ function chat(){
  const reset=()=>{
   turn++;key=opts.key=scope.value=input.value="";feed.replaceChildren(welcome);send.disabled=scope.disabled=false;input.focus()
  };
- const top=bar(scope,gap(),mode,btn("清空",reset,"refresh","link"));
+ const top=bar(scope,btn("项目助手",()=>openBrief(key),"folder","btn project-helper"),gap(),mode,btn("清空",reset,"refresh","link"));
  top.classList.add("talk-top");
  const caption=sub("对话仅在当前页面保留。在线扩展需另行确认，不会自动移动文件。");
  const pane=div("talk panel",top,feed,div("talk-compose",form,caption));
@@ -359,6 +368,8 @@ function chat(){
    if(a.intent==="files"&&!words.length)actions.append(btn("AI 扩展检索",()=>expand(q,a.key),"chat","link talk-expand"));
    if(a.intent==="audit")actions.append(btn("查看归档历史",()=>go("inbox",{history:true}),"clock","link"));
    if(a.intent==="latest"&&a.title.includes("PLC"))actions.append(btn("博图对照",()=>go("tia",{key:a.key}),"tia","link"));
+   if(a.intent==="brief")card.querySelector(".talk-source").parentElement.lastChild.classList.add("brief-summary");
+   if(a.key)actions.append(btn("项目助手",()=>openBrief(a.key,a.focus||"",q),"book","link"));
    if(a.key)actions.append(btn("查看项目",()=>project(data.projects.find(p=>p.key===a.key)),"folder","link"));
    if(a.total>start+a.items.length)actions.append(gap(),btn("下一组",()=>ask(q,a.key,choice,words,start+a.items.length)));
    if(actions.childElementCount)card.append(actions);
@@ -425,7 +436,7 @@ function project(p){
  paths.append(btn(name,()=>run("project",{key:p.key,sub:subpath}),"folder"));
  const content=[div("path",p.key,gap(),starButton("project",p.key),copyButton(absolute("projects/industrial-automation/"+p.key))),
  planSummary(p),
- bar(btn("项目说明",()=>read(p.key,"readme"),"doc"),btn("搜索项目资料",()=>go("search",{key:p.key}),"search"),btn("版本记录",()=>projectVersions(p),"manager")),paths,
+ bar(btn("项目助手",()=>openBrief(p.key),"chat","primary project-helper"),btn("项目说明",()=>read(p.key,"readme"),"doc"),btn("搜索项目资料",()=>go("search",{key:p.key}),"search"),btn("版本记录",()=>projectVersions(p),"manager")),paths,
  sub(p.archives.length+" 份原生归档　"+(p.snapshot?"已登记快照最高版本  "+p.snapshot:"尚未创建项目快照"))];
  if(items.length){
  content.push(bar(head("博图记录"),gap(),link("全部 "+items.length+" 条",()=>go("tia",{key:p.key}))));

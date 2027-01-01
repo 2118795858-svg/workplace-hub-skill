@@ -258,3 +258,5 @@ nav,.sidefoot{grid-template-columns:minmax(0,1fr)}
 .talk-result button{flex:none}
 .talk-draft{border:1px solid var(--line);font:inherit;padding:12px;border-radius:9px;resize:vertical;min-height:92px}
 @media(max-width:830px){.talk{height:calc(100dvh - 104px);padding:14px;gap:10px}.talk-examples{grid-template-columns:1fr;max-width:360px}.talk-example{padding:10px}.talk-welcome h2{font-size:19px}.talk-feed{scrollbar-gutter:auto}.talk-top select{max-width:46%}.talk-form input{padding-inline:4px;font-size:13px}.talk-form .primary{padding-inline:12px}.talk-result>svg{display:none}.talk-welcome{padding:4px}.talk-top{gap:6px}}
+
+.talk-turn .brief-summary{white-space:pre-line;overflow-wrap:anywhere;line-height:1.75}

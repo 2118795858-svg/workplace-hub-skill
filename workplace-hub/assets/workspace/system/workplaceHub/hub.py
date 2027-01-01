@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 IA = "projects/industrial-automation"
@@ -52,6 +52,7 @@ FOLDERS = {"root":"", "ia":IA, "kb":"knowledgeBase", "library":"shared/programLi
 SUBDIRS = ("","automation/plc","automation/hmi","automation/robot","automation/ioAndNetwork",
            "electrical/eplan","electrical/bom","design","commissioning","deliverables")
 STATIC = {"/":("index.html","text/html"), "/ui.css":("ui.css","text/css"),
+          "/projectBrief.js":("projectBrief.js","text/javascript"), "/projectBrief.css":("projectBrief.css","text/css"),
           "/knowledgeCenter.js":("knowledgeCenter.js","text/javascript"),
           "/knowledgeCenter.css":("knowledgeCenter.css","text/css"),
           "/inbox.js":("inbox.js","text/javascript"), "/inbox.css":("inbox.css","text/css"),
@@ -395,8 +396,23 @@ class Catalog:
                     project=r.project,mtime=r.mtime,detail=r.detail,match=src,protocols=self.protocols[r.path])
                     for r,src in hits[start:start+40]])
 
+    def brief(self,key,task="",focus="",paths=None):
+        if not self.data:self.refresh()
+        if not isinstance(key,str) or key not in self.projects:
+            raise ValueError("请先选择一个现有项目")
+        if not hasattr(self,"_brief"):
+            self._brief=module("system/workplaceHub/projectBrief.py","wpBrief")
+        if paths is not None:
+            return self._brief.compare(ROOT,key,paths)
+        plan=self.data["personal"].get("projects",{}).get(key,{})
+        return self._brief.build(ROOT,key,task,focus,plan)
+
     def dispatch(self,args):
         op=args["op"]
+        if op=="projectBrief":
+            return self.brief(args.get("key"),args.get("task",""),args.get("focus",""))
+        if op=="compareSheets":
+            return self.brief(args.get("key"),paths=args.get("paths") or [])
         if op=="knowledgeExpand":
             if self.ai is None:
                 raise ValueError("请先启用在线辅助")
