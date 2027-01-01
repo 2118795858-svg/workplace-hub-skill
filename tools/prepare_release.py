@@ -13,9 +13,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 LIST = "tools/release-files.txt"
 MANIFEST = "workplace-hub/assets/manifest.json"
+UPDATES = "workplace-hub/assets/systemUpdates.json"
 TEMPLATE = "workplace-hub/assets/workspace/"
 EXT = {".cmd", ".py", ".cs", ".js", ".css", ".svg", ".html", ".md", ".yaml"}
-OTHER = {MANIFEST, LIST, ".gitattributes", TEMPLATE + ".gitignore",
+OTHER = {MANIFEST, UPDATES, LIST, ".gitattributes", TEMPLATE + ".gitignore",
          TEMPLATE + "shared/templates/industrialAutomation/layout.txt"}
 RULES = {
     "local path": r"(?<!\w)[A-Za-z]:[\\/]|(?:Users|Desktop)[\\/]|\\\\(?:vmware|server)[\\.]",
@@ -45,7 +46,7 @@ def approved():
     check_item(ROOT / LIST, False)
     lines = (ROOT / LIST).read_text("utf-8").splitlines()
     expected = set(lines)
-    if len({n.casefold() for n in lines}) != len(lines) or not {LIST, MANIFEST, "tools/prepare_release.py"} <= expected:
+    if len({n.casefold() for n in lines}) != len(lines) or not {LIST, MANIFEST, UPDATES, "tools/prepare_release.py"} <= expected:
         stop("Invalid release list")
     for rel in lines:
         p = PurePosixPath(rel)
@@ -109,11 +110,17 @@ def main():
                 for k, raw in data.items() if k.startswith(TEMPLATE)}
     if not expected:
         stop("No template files")
-    if json.loads(data[MANIFEST]) != expected:
+    # Keep the published starter layout immutable. Only tool code gets incremental hashes.
+    baseline = json.loads(data[MANIFEST])
+    delta = {rel: value for rel, value in expected.items() if baseline.get(rel) != value}
+    if baseline.keys() - expected.keys() or any(not rel.startswith(("system/workplaceHub/", "system/indexes/workplaceSearch/"))
+                                               or Path(rel).suffix not in {".py", ".css", ".js", ".html", ".md"} for rel in delta):
+        stop("Non-tool template change requires separate review")
+    if json.loads(data[UPDATES]) != delta:
         if not args.refresh_manifest:
             stop("Template changed. Review the diff before refreshing manifest.")
-        (ROOT / MANIFEST).write_text(json.dumps(expected, indent=2) + "\n", encoding="utf-8", newline="\n")
-        print("Manifest updated. Review changes and rerun checks.")
+        (ROOT / UPDATES).write_text(json.dumps(delta, indent=2) + "\n", encoding="utf-8", newline="\n")
+        print("Tool checksums updated. Review changes and rerun checks.")
         return
     print(f"Checked {len(data)} files and {len(expected)} templates. Private terms: {len(terms)}.")
     if args.zip:

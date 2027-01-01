@@ -6,6 +6,7 @@ tools/release-files.txt
 workplace-hub/SKILL.md
 workplace-hub/agents/openai.yaml
 workplace-hub/assets/manifest.json
+workplace-hub/assets/systemUpdates.json
 workplace-hub/assets/workspace/.gitignore
 workplace-hub/assets/workspace/AGENTS.md
 workplace-hub/assets/workspace/README.md
@@ -29,6 +30,7 @@ workplace-hub/assets/workspace/system/indexes/deviceSearch/protocols.py
 workplace-hub/assets/workspace/system/indexes/deviceSearch/standalone.js
 workplace-hub/assets/workspace/system/indexes/workplaceSearch/README.md
 workplace-hub/assets/workspace/system/indexes/workplaceSearch/desktop.py
+workplace-hub/assets/workspace/system/indexes/workplaceSearch/knowledge.py
 workplace-hub/assets/workspace/system/indexes/workplaceSearch/search.py
 workplace-hub/assets/workspace/system/maintenance/workspaceCare/README.md
 workplace-hub/assets/workspace/system/maintenance/workspaceCare/care.py
@@ -42,7 +44,9 @@ workplace-hub/assets/workspace/system/tiaManager/README.md
 workplace-hub/assets/workspace/system/tiaManager/catalog.py
 workplace-hub/assets/workspace/system/tiaManager/scanVm.cs
 workplace-hub/assets/workspace/system/tiaManager/view.html
+workplace-hub/assets/workspace/system/workplaceHub/CHANGELOG.md
 workplace-hub/assets/workspace/system/workplaceHub/README.md
+workplace-hub/assets/workspace/system/workplaceHub/aiReview.py
 workplace-hub/assets/workspace/system/workplaceHub/archiveRules.py
 workplace-hub/assets/workspace/system/workplaceHub/arm.svg
 workplace-hub/assets/workspace/system/workplaceHub/duplicates.py
@@ -55,6 +59,9 @@ workplace-hub/assets/workspace/system/workplaceHub/inbox.py
 workplace-hub/assets/workspace/system/workplaceHub/inboxTransfer.py
 workplace-hub/assets/workspace/system/workplaceHub/index.html
 workplace-hub/assets/workspace/system/workplaceHub/intakeRules.py
+workplace-hub/assets/workspace/system/workplaceHub/knowledgeCenter.css
+workplace-hub/assets/workspace/system/workplaceHub/knowledgeCenter.js
+workplace-hub/assets/workspace/system/workplaceHub/knowledgeCenter.py
 workplace-hub/assets/workspace/system/workplaceHub/personal.css
 workplace-hub/assets/workspace/system/workplaceHub/personal.js
 workplace-hub/assets/workspace/system/workplaceHub/personal.py

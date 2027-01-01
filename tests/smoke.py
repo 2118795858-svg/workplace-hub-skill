@@ -84,6 +84,10 @@ def exercise(root):
     assert c.refresh()["projects"][0]["snapshot"] == version
     assert c.query({"q": "样例单元"})["total"]
     assert "EtherCAT" in hub.device_catalog()["rows"][0][-2]
+    choices = c.query({"group":"设备资料"})["choices"]
+    assert choices["protocol"]["EtherCAT"] == 1
+    assert "EtherCAT" not in c.query({"group":"工程知识"})["choices"]["protocol"]
+    assert c.query({"group":"项目资料","key":"demoCell","area":"设计方案","ext":"txt"})["total"] == 2
     c.dispatch(dict(op="personal", action="star", kind="project", key="demoCell"))
     assert c.refresh()["personal"]["stars"]
     c.dispatch(dict(op="duplicateStart", scope="projects"))
@@ -109,6 +113,53 @@ def exercise(root):
         assert all(p.exists() == undo for p in paths)
     assert all(p.read_text("utf8") == "采购清单 " + p.name for p in paths)
     print("PASS intake, review, batch filing, history and undo")
+    # Disposable sample installation only. The shipped vault contains no examples.
+    assert not c.dispatch(dict(op="knowledge"))["items"]
+    docs=root/"knowledgeBase"
+    demo=docs/"sampleGuide.md"
+    sample=root/"shared/programLibrary/exampleDrive.md"
+    demo.write_text("运动控制 [[exampleDrive]]",encoding="utf8")
+    sample.write_text("示例驱动器",encoding="utf8")
+    run(root / hub.INDEX / "search.py", "--build")
+    c.refresh()
+    cards=c.dispatch(dict(op="knowledge",q="运动控制",smart=True))["items"]
+    assert sum(bool(row["score"]) for row in cards)==1
+    assert len(cards)==2 and all(row["links"][0]["rank"]==1 for row in cards)
+    vault=root/"system/workplaceHub/.local/workplaceNotes"
+    assert not vault.exists()
+    c.dispatch(dict(op="obsidian",action="sync",key="home"))
+    assert "[[modules#exampleDrive" in (vault/"methods.md").read_text("utf8")
+    assert demo.read_text("utf8")=="运动控制 [[exampleDrive]]"
+    assert sample.read_text("utf8")=="示例驱动器"
+    print("PASS local graph, private lookup, Obsidian links and unchanged originals")
+    import zipfile
+    stamp = c.dispatch({"op":"inboxStamp"})
+    pack = root / "projects/intake/incoming.zip"
+    with zipfile.ZipFile(pack, "w") as z:
+        z.writestr("test/demoCell_V2.ap20", "synthetic entry")
+    c.intake({"op":"inboxScan"})
+    result = wait(c)["result"]
+    assert stamp != result["stamp"] == c.dispatch({"op":"inboxStamp"})
+    row = next(i for i in result["items"] if i["name"] == pack.name)
+    assert row["platform"] == "TIA Portal V20" and row["kind"] == "PLC 工程压缩包", row
+    assert row["target"] == hub.IA + "/demoCell/automation/plc/backups" and pack.is_file()
+    print("PASS offline PLC recognition, suggested path and scoped search filters")
+    assert hub.VERSION in hub.doc(hub.DOCS["changes"])["text"]
+    cfg=c.dispatch(dict(op="inboxAiMode",enabled=True,provider="OpenAI",key="test-only"))
+    from unittest.mock import patch
+    with patch("http.client.HTTPSConnection") as network:
+        preview=c.dispatch(dict(op="inboxAiPreview",session=cfg["session"],ids=[row["id"]]))
+        assert "demoCell" not in json.dumps(preview["packet"])
+        assert preview["packet"]["items"][0]["platform"]=="TIA Portal V20"
+        c.dispatch(dict(op="inboxAiMode",enabled=False))
+        try:
+            c.dispatch(dict(op="inboxAiAsk",session=cfg["session"],token=preview["token"],confirm=True))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Offline mode must revoke pending requests")
+        network.assert_not_called()
+    print("PASS offline default, private preview, revoke before send and changelog")
 
 
 

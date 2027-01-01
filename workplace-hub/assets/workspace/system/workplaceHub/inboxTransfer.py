@@ -18,7 +18,7 @@ BASE = "projects/industrial-automation/"
 MAX_FILE = 2 * 1024**3
 REPARSE = stat.FILE_ATTRIBUTE_REPARSE_POINT
 GUARD = {"readme.md", "agents.md", "skill.md", "desktop.ini", "thumbs.db"}
-NATIVE = re.compile(r"\.(ap\d+(?:_\d+)?|elk|edb|isp\d+)$", re.I)
+NATIVE = re.compile(r"\.(ap\d+(?:_\d+)?|elk|edb|s7p|al\d+|isp\d+)$", re.I)
 
 
 def check(ok, message):

@@ -36,7 +36,7 @@ def safe_name(name):
 
 
 LIMIT=50
-NATIVE=re.compile(r"\.(ap\d+(?:_\d+)?|elk|edb|isp\d+)$",re.I)
+NATIVE=re.compile(r"\.(ap\d+(?:_\d+)?|elk|edb|s7p|al\d+|isp\d+)$",re.I)
 
 
 class History:
@@ -92,9 +92,9 @@ class History:
             db.execute("BEGIN IMMEDIATE")
             for e in entries:
                 if e["parent"] and not db.execute("""SELECT 1 FROM moves WHERE id=? AND state='done'
-                  AND parent IS NULL AND source=? AND target=? AND sig=? AND digest=? AND
+                  AND (parent IS NULL OR batch LIKE 'fix-%' OR batch LIKE 'restore-%') AND source=? AND target=? AND sig=? AND digest=? AND
                   NOT EXISTS(SELECT 1 FROM moves WHERE parent=? AND state IN ('pending','done'))""",
-                  (e["parent"],e["target"],e["source"],json.dumps(e["sig"]),e["digest"],e["parent"])).fetchone():
+                  (e["parent"],e.get("prior_source",e["target"]),e["source"],json.dumps(e["sig"]),e["digest"],e["parent"])).fetchone():
                     raise ValueError("该归档记录已变化，请刷新历史")
                 db.execute("""INSERT INTO moves VALUES(?,?,?,?,?,?,?,?,?,'pending','')""",
                     (e["id"],e["batch"],time.strftime("%Y-%m-%d %H:%M:%S"),e["parent"],e["source"],
@@ -120,6 +120,7 @@ class Inbox:
         self.lock=threading.RLock()
         self.files={}
         self.plans={}
+        self.pack_cache={}
         self.copy_plan=None
         self.result=None
         self.busy=""
@@ -130,10 +131,11 @@ class Inbox:
         with self.lock:
             return dict(busy=self.busy,message=self.message,result=self.result,generation=self.generation)
 
-    def start(self,projects,tia):
+    def start(self,projects,tia,records=()):
         with self.lock:
             if not self.busy:
                 self.projects={k:v["name"] for k,v in projects.items() if safe_name(k) and k!="shared"}
+                self.programs=self.rules.project_series(self.projects,tia,records)
                 self.registered={r["path"].casefold() for r in tia if not r["vm"]}
                 self.message=""
                 self._begin("正在识别资料并比对文件内容",self._scan)
@@ -235,7 +237,10 @@ class Inbox:
             habits=[]
             notices.append("规则库暂不可读，仅显示基础识别结果。请核对归档历史文件。")
         files=[]
-        entries=sorted(self.local(ROOT).iterdir(),key=lambda p:p.name.casefold())
+        folder=self.local(ROOT)
+        stamp=str(folder.stat().st_mtime_ns)
+        entries=sorted(folder.iterdir(),key=lambda p:p.name.casefold())
+        old_packs,self.pack_cache=self.pack_cache,{}
         native=any(NATIVE.search(p.name) for p in entries)
         for p in entries:
             if p.name.casefold() in ("desktop.ini","thumbs.db",".ds_store") or p.name.startswith("~$"):
@@ -250,7 +255,11 @@ class Inbox:
                     continue
                 if stat.S_ISDIR(st.st_mode):
                     item.update(kind="成套目录",hold="整套目录保留原位，可复制全套资料")
-                    if not native and not NATIVE.search(p.name) and transfer.clean(p.name):
+                    with os.scandir(p) as children:
+                        direct=next((c.name for c in children if NATIVE.search(c.name)),None)
+                    if direct:
+                        item.update(kind="原生工程目录",hold="包含 "+direct+"，请用原工程软件归档")
+                    elif not native and not NATIVE.search(p.name) and transfer.clean(p.name):
                         item["copyMode"]="folder"
                         self.files[item["id"]]=item
                     else:
@@ -266,10 +275,31 @@ class Inbox:
                     item["reasons"].append("未取得可用正文，按文件名与本地索引识别")
                     body=""
                 kind=self.rules.file_type(ext,p.name,body)
+                item["_hash"]=self._hash(p,sig)
+                if kind=="博图归档":
+                    item["platform"]="TIA Portal V"+ext[3:].replace("_",".")
+                elif kind=="PLC 单文件工程":
+                    item["platform"]="Logix"
+                if ext in self.rules.PACKS:
+                    cache_key=(p.name,item["_hash"])
+                    pack=old_packs.get(cache_key) or self.rules.inspect_pack(p)
+                    fallback=kind
+                    kind,entry,platform,reason,allow_rule=pack
+                    if allow_rule and kind=="压缩归档":
+                        kind=fallback
+                    item["_review_pack"]=not allow_rule
+                    if allow_rule:
+                        self.pack_cache[cache_key]=pack
+                    item.update(_entry=entry,platform=platform)
+                    item["reasons"].append(reason)
                 if kind=="待识别" and ext=="pdf" and p.name in self.device.TITLES:
                     kind="设备手册"
                 b,m,dest=rules.detect(p.name,body,ext,kind,item["reasons"])
-                if ext in ("pdf","doc","docx","ppt","pptx","txt","md"):
+                if item.get("platform","").startswith(("TIA Portal","STEP 7")):
+                    b=self.device.BRANDS.get("siemens","Siemens")
+                if ext=="xml" and kind=="PLC 导出":
+                    item["group"]=""
+                elif ext in ("pdf","doc","docx","ppt","pptx","txt","md"):
                     item["group"]="manual"
                 elif ext in ("xml","eds","gsd","gsdml","esi"):
                     item["group"]="fieldbus"
@@ -286,7 +316,6 @@ class Inbox:
                     item["hold"]="工程入口或非独立资料，仅供核对"
                 elif p.name.lower() in ("readme.md","agents.md","skill.md"):
                     item["hold"]="目录规则或导航文件，保留原位"
-                item["_hash"]=self._hash(p,sig)
                 item["_sig"]=sig
                 item["checked"]=True
                 self.files[item["id"]]=item
@@ -302,13 +331,15 @@ class Inbox:
         for i in files:
             same=[p.split("/")[2] for p in i["names"]+i["duplicates"] if p.startswith(BASE) and p.split("/")[2] in self.projects]
             if i.get("_sig"):
-                k,options=self.rules.identify(i["name"],i.pop("_body",""),self.projects,same,i["reasons"])
+                is_plc=i["kind"]=="博图归档" or i["kind"].startswith("PLC ")
+                k,options=self.rules.identify(i["name"],i.pop("_body",""),self.projects,same,
+                    i["reasons"],self.programs if is_plc else None,i.get("_entry",""))
                 i.update(project=k,candidates=options,_detected=k)
                 if k and i["kind"] in self.rules.ROUTES:
                     i["target"]=BASE+k+"/"+self.rules.ROUTES[i["kind"]]
                 elif i["shared"] and not options and i["group"]:
                     i["target"]=i["shared"]
-                elif k and i["kind"] in ("压缩归档","设备手册","设备说明文件"):
+                elif k and i["kind"] in ("设备手册","设备说明文件"):
                     i["target"]=BASE+k+"/"+self.rules.ROUTES["I/O 点表" if i["kind"]=="设备说明文件" else "项目参考"]
                 if i["duplicates"]:
                     i["hold"]=i["hold"] or "已有相同内容，保留原件供核对"
@@ -320,7 +351,8 @@ class Inbox:
                         re.fullmatch(r".+\.zap\d+(?:_\d+)?",i["name"],re.I) and
                         (ROOT+"/"+i["name"]).casefold() in self.registered):
                     i["copyMode"]="archive"
-                self.advisor.recommend(i,habits)
+                if not i.get("_review_pack",False):
+                    self.advisor.recommend(i,habits)
                 if i["target"] and not i["hold"]:
                     try:
                         self._destination(i["target"],i["name"])
@@ -332,7 +364,7 @@ class Inbox:
             i["state"]="重复" if i["duplicates"] else "保护" if i["hold"] else "建议" if i["target"] and not i["names"] else "核对"
         files.sort(key=lambda i:("建议","核对","重复","保护").index(i["state"]))
         return dict(items=[{k:v for k,v in f.items() if not k.startswith("_")} for f in files],
-                    routes=self.rules.ROUTES,alternatives=self.alternatives,notices=notices,limit=LIMIT,time=time.strftime("%Y-%m-%d %H:%M"))
+                    stamp=stamp,routes=self.rules.ROUTES,alternatives=self.alternatives,notices=notices,limit=LIMIT,time=time.strftime("%Y-%m-%d %H:%M"))
 
     def receive(self,stream,name,size):
         return transfer.receive(self.local,self.rules,stream,name,size)
@@ -380,7 +412,8 @@ class Inbox:
         rows=self.journal.read()
         for r in rows:
             r.pop("sig")
-            r["undoable"]=not r["parent"] and r["state"]=="done" and not r["reversed"] and not r["undo_pending"]
+            r["action"]=self._action(r)
+            r["undoable"]=self._active(r)
         return dict(items=rows,limit=LIMIT)
 
     def manage_rules(self,args):
@@ -427,22 +460,65 @@ class Inbox:
         if not all(safe_name(x) for x in parts):
             raise ValueError("归档目录无效")
 
-    def _undo(self,r):
-        if not r or r["state"]!="done" or r["parent"] or r["reversed"] or r["undo_pending"]:
-            raise ValueError("只能撤销尚未撤回的成功归档")
+    @staticmethod
+    def _action(r):
+        if r["batch"].startswith("fix-"):return "adjust"
+        if r["batch"].startswith("restore-"):return "restore"
+        if r["batch"].startswith("ai-"):return "assisted"
+        return "undo" if r["parent"] else "archive"
+
+    def _active(self,r):
+        return bool(r and self._action(r)!="undo" and r["state"]=="done"
+                    and not r["reversed"] and not r["undo_pending"])
+
+    def historical(self,r):
+        if not self._active(r):
+            raise ValueError("请选择尚未撤回或调整的成功归档")
         folder,_,name=r["target"].rpartition("/")
         self._check_folder(folder)
         ext=Path(name).suffix[1:].lower()
-        if (not safe_name(name) or r["source"]!=ROOT+"/"+name or name.lower() in ("agents.md","readme.md","skill.md")
+        if (not safe_name(name) or name.lower() in ("agents.md","readme.md","skill.md")
                 or (ext not in self.rules.SUPPORTED and not re.fullmatch("zap[0-9]+(?:_[0-9]+)?",ext))):
             raise ValueError("历史路径与归档规则不符")
-        return dict(source=r["target"],target=r["source"],sig=tuple(json.loads(r["sig"])),
-                    size=r["size"],digest=r["digest"],parent=r["id"])
+        if self._action(r) in ("adjust","restore"):
+            self._check_folder(r["source"].rpartition("/")[0])
+            if not r["source"].endswith("/"+name):
+                raise ValueError("调整记录文件名异常")
+        elif r["source"]!=ROOT+"/"+name:
+            raise ValueError("历史来源与收件箱不符")
+        return dict(source=r["target"],target=ROOT+"/"+name,sig=tuple(json.loads(r["sig"])),
+                    size=r["size"],digest=r["digest"],parent=r["id"],prior_source=r["source"])
+
+    def _undo(self,r):
+        e=self.historical(r)
+        if self._action(r)=="adjust":
+            e.update(target=r["source"],relocate=True)
+        return e
+
+    def _adjust(self,r,a):
+        e=self.historical(r)
+        project,route=a.get("project"),a.get("route")
+        if project=="@shared":
+            ext=Path(e["source"]).suffix[1:].lower()
+            group=("parts" if ext=="edz" else "fieldbus" if ext in ("xml","eds","gsd","gsdml","esi")
+                   else "manual" if ext in ("pdf","doc","docx","ppt","pptx","txt","md") else "")
+            if not isinstance(route,str) or route not in self.alternatives.get(group,{}):
+                raise ValueError("请选择已登记的共享设备目录")
+            folder=route
+        elif project in self.projects and route in self.rules.ROUTES:
+            folder=BASE+project+"/"+self.rules.ROUTES[route]
+        else:
+            raise ValueError("请选择已有项目与资料类别")
+        self._check_folder(folder)
+        e.update(target=folder+"/"+e["source"].rsplit("/",1)[1],relocate=True)
+        if e["source"].casefold()==e["target"].casefold():
+            raise ValueError("位置未变，请移除无需调整的条目")
+        return e
 
     def _check(self,e,full=False,create=False):
         source,target=e["source"],e["target"]
         name=source.rsplit("/",1)[-1]
-        if e["parent"]:
+        if e["parent"] and not e.get("relocate"):
             src=self.local(source)
             dest=self.local(ROOT)/name
             if os.path.lexists(dest):
@@ -461,7 +537,7 @@ class Inbox:
         for parent in (src.parent,dest.parent):
             if parent.is_dir() and any(NATIVE.search(p.name) for p in parent.iterdir()):
                 raise ValueError("同层存在原生工程入口，请先核对工程配套")
-        if create and not e["parent"]:
+        if create and (not e["parent"] or e.get("relocate")):
             dest=self._destination(target.rsplit("/",1)[0],name,True)
         return src,dest
 
@@ -470,7 +546,7 @@ class Inbox:
         msg=str(exc) if isinstance(exc,ValueError) else "文件缺失、占用或无法访问"
         return e["source"].rsplit("/",1)[-1]+" · "+msg
 
-    def prepare(self,args,undo=False):
+    def prepare(self,args,undo=False,adjust=False):
         with self.lock:
             if self.busy or not self.result:
                 raise ValueError("请等待收件箱识别完成")
@@ -483,25 +559,27 @@ class Inbox:
                 raise ValueError("选择无效")
             if len({a["id"] for a in inputs})!=len(inputs):
                 raise ValueError("不能重复选择同一条记录")
-            receipts={r["id"]:r for r in self.journal.read()} if undo else {}
-            batch=secrets.token_hex(10)
+            receipts={r["id"]:r for r in self.journal.read()} if undo or adjust else {}
+            batch=("fix-" if adjust else "ai-" if not undo and args.get("assisted") is True else "")+secrets.token_hex(10)
             entries=[]
             for a in inputs:
                 try:
-                    e=self._undo(receipts.get(a["id"])) if undo else self._route(a)
-                    e.update(id=secrets.token_hex(12),batch=batch)
+                    prior=receipts.get(a["id"])
+                    e=self._adjust(prior,a) if adjust else self._undo(prior) if undo else self._route(a)
+                    tag="restore-" if undo and e.get("relocate") else ""
+                    e.update(id=secrets.token_hex(12),batch=tag+batch)
                     self._check(e)
                 except (OSError,ValueError) as exc:
-                    row=receipts.get(a["id"],{}) if undo else self.files.get(a["id"],{})
-                    raise ValueError(self._error({"source":row.get("target" if undo else "name","所选记录")},exc)) from exc
+                    row=receipts.get(a["id"],{}) if undo or adjust else self.files.get(a["id"],{})
+                    raise ValueError(self._error({"source":row.get("target" if undo or adjust else "name","所选记录")},exc)) from exc
                 entries.append(e)
             if len({e["target"].casefold() for e in entries})!=len(entries):
                 raise ValueError("批次内的目标路径重名，请分别核对")
             token=secrets.token_urlsafe(28)
-            single="items" not in args and not undo
+            single="items" not in args and not undo and not adjust
             self.plans={token:(entries,undo,single,time.monotonic()+300)}
             rows=[dict({k:e[k] for k in ("id","source","target","size","digest")},learnable=bool(e.get("sample"))) for e in entries]
-            return dict(token=token,undo=undo,items=rows,**(rows[0] if single else {}))
+            return dict(token=token,undo=undo,adjust=adjust,items=rows,**(rows[0] if single else {}))
 
     def commit(self,args):
         with self.lock:
@@ -533,6 +611,7 @@ class Inbox:
                 self._check(e,full=True)
             except (ValueError,OSError) as exc:
                 raise ValueError("本批未移动任何文件。"+self._error(e,exc)) from exc
+        verb="撤销" if undo else "调整" if entries[0].get("relocate") else "归档"
         moved=[]
         problem=""
         try:
@@ -542,7 +621,7 @@ class Inbox:
                     if problem:
                         self.journal.finish(db,e,"skipped","同批前一项失败，未执行")
                         continue
-                    self.busy=f"正在{'撤销' if undo else '归档'} {n} / {len(entries)}"
+                    self.busy=f"正在{verb} {n} / {len(entries)}"
                     try:
                         src,dest=self._check(e,full=len(entries)>1,create=True)
                         if self.duplicates.signature(src.lstat())!=e["sig"]:
@@ -557,7 +636,7 @@ class Inbox:
                         self.journal.finish(db,e,"done")
         except (OSError,sqlite3.Error,ValueError) as exc:
             problem=str(exc) if isinstance(exc,ValueError) else "历史记录写入异常，请核对两端文件及待核验记录"
-        self.message=(f"已{'撤销' if undo else '归档'} {len(moved)} / {len(entries)} 项。")
+        self.message=(f"已{verb} {len(moved)} / {len(entries)} 项。")
         if len(moved)==1:
             self.message+="已移入 "+moved[0]["target"]+"。"
         if problem:

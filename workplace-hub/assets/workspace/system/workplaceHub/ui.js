@@ -10,6 +10,7 @@ const paths={
  list:"M3 5h5l2 2h11v13H3zM3 10h18", folder:"M2.5 18V5a1 1 0 0 1 1-1H9l2 2h8a1 1 0 0 1 1 1v3M3 20l2-10h17l-2 10z",
  search:"M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5",
  tia:"M3 3h18v13H3zM8 21h8m-4 0v-5M7 11l3-3 3 3 4-4",
+ notes:"M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 9.5l9-5",
  book:"M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14",
  code:"M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
  skill:"M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5",
@@ -121,6 +122,45 @@ const absolute=path=>data.root+"\\"+path.replaceAll("/","\\");
 const page=$("page");
 function menu(open){$("sidebar").classList.toggle("open",open);$("shade").hidden=!open}
 $("menu").onclick=()=>menu(true);$("shade").onclick=()=>menu(false);
+let workplaceAi=null;
+async function configureAi(modeLabel,test,after){
+  try{
+   const options=await api("inboxAiConfig");
+   if(!document.body.isConnected)return;
+   if(workplaceAi){
+    const off=btn("切回离线",async()=>{
+     try{await api("inboxAiMode",{enabled:false});workplaceAi=null;modeLabel();dialog.close()}
+     catch(e){toast(e.message)}
+    },"","primary");
+    modal("在线辅助",div("ai-box",head(workplaceAi.provider+" · "+workplaceAi.model),sub(workplaceAi.host)),
+     sub("可在知识库扩展检索词，也可复核收件箱资料。每次发送前预览，调整需另外确认。切回离线将清除本次密钥，无法撤回已发出的请求。"),
+     bar(test?btn("测试连接",test):null,gap(),off));return
+   }
+   const provider=select("选择服务",Object.keys(options).map(p=>[p,p]),Object.keys(options)[0],changed);
+   const model=field("模型名称"),key=el("input"),target=sub("");
+   key.type="password";key.autocomplete="new-password";key.maxLength=512;
+   function changed(){
+    const service=options[provider.value];
+    model.value=service?.model||"";key.value="";
+    key.placeholder=service?.ready?"已检测到 "+service.env+"，留空使用":"仅本次使用，请输入 API Key";
+    target.textContent=service?"仅连接 "+service.host:"请选择服务"
+   }
+   changed();
+   const enable=btn("启用在线辅助",async()=>{
+    enable.disabled=true;
+    try{
+     const result=await api("inboxAiMode",{enabled:true,provider:provider.value,model:model.value,key:key.value});
+     workplaceAi=result;modeLabel();after()
+    }catch(e){toast(e.message)}finally{key.value="";enable.disabled=false}
+   },"","primary");
+   modal("在线辅助设置",div("ai-box",head("当前离线 · 检索和分类在本机完成"),sub("启用后可按需复核，可能产生 API 费用。不会自动发送资料或移动文件。")),
+    div("ai-fields",el("label","","服务",provider),el("label","","模型",model),el("label","ai-wide","API 密钥",key)),
+    sub("密钥仅在本机进程中使用，切回离线可清除。请使用所选服务的专用密钥。"),
+    bar(target,gap(),btn("保持离线",()=>dialog.close()),enable))
+   dialog.addEventListener("close",()=>{key.value=""},{once:true})
+  }catch(e){toast(e.message)}
+ }
+
 function nav(){
  const dock=$("nav");dock.replaceChildren();
  for(const [k,name] of Object.entries(pages)){
@@ -130,13 +170,32 @@ function nav(){
  if(k==="list")b.append(gap(),span("num",data.projects.length));
  dock.append(b)
  }
- $("foot").replaceChildren(btn("使用说明",()=>read("help"),"help",""),btn(data.root,()=>folder("root"),"drive","root"))
+ $("foot").replaceChildren(div("hub-help",btn("使用说明",()=>read("help"),"help",""),btn("v"+data.version,()=>read("changes"),"","hub-version","查看更新日志")),btn(span("",data.root),()=>folder("root"),"drive","root",data.root))
 }
-function go(k,args={}){
+const loaded=new Map();
+function asset(src){
+ if(!loaded.has(src))loaded.set(src,new Promise((resolve,reject)=>{
+  const css=src.endsWith(".css"),node=document.createElement(css?"link":"script");
+  if(css){node.rel="stylesheet";node.href=src}else node.src=src;
+  node.onload=resolve;
+  node.onerror=()=>{node.remove();loaded.delete(src);reject(Error("页面资源加载失败"))};
+  document.head.append(node)
+ }));
+ return loaded.get(src)
+}
+async function go(k,args={}){
  if(dialog.open)dialog.close();menu(false);remembered[current]=opts;current=k;opts=args;serial++;
  $("title").textContent=pages[k];document.title=pages[k]+" · Workplace";
  nav();page.replaceChildren();window.scrollTo(0,0);
- ({home,inbox,shelf,list:dashboard,search,device,tia,care,review,book:resources,code:resources,skill:resources})[k]()
+ if(k==="book"){
+  const id=serial;
+  try{
+   await Promise.all([asset("knowledgeCenter.js"),asset("knowledgeCenter.css")]);
+   if(id===serial)knowledgeCenter()
+  }catch(e){if(id===serial)page.replaceChildren(empty("知识中心暂不可用，请刷新重试"))}
+  return
+ }
+ ;({home,inbox,shelf,list:dashboard,search,device,tia,care,review,code:resources,skill:resources})[k]()
 }
 function device(){
  if(!window.WorkplaceDevices){
@@ -255,24 +314,96 @@ function select(title,values,value,onchange){
  s.value=value||"";s.onchange=()=>onchange(s.value);return s
 }
 function projectSelect(action){return select("全部项目",data.projects.map(p=>[p.key,p.name]),opts.key,action)}
+const areaOrder=["需求与协议","设计方案","BOM 与采购","电气图纸","EPLAN","PLC","HMI","机器人","I/O 与网络",
+ "系统集成","机械图纸","调试验证","调试工具","参考资料","项目交付","历史归档","项目说明","收件箱"];
+function compareAreas([a],[b]){
+ const rank=v=>!v?-1:areaOrder.includes(v)?areaOrder.indexOf(v):99;
+ return rank(a)-rank(b)
+}
 function search(){
- const output=div("results");
+ const output=div("results"),facets=div("project-facets");
+ let timer;
+ if(opts.key&&!opts.group)opts.group="项目资料";
  const form=searchBox(opts.q||"",q=>{opts.q=q;render()});
- function set(k,v){opts[k]=v;opts.q=$("query").value;render()}
+ const input=form.querySelector("input");
+ input.placeholder="搜索项目、文件名、型号或文档内容";
+ function typing(e){
+  if(e.isComposing)return;
+  clearTimeout(timer);opts.q=input.value.trim();serial++;
+  timer=setTimeout(()=>{if(form.isConnected)render()},120)
+ }
+ input.oninput=typing;input.oncompositionend=typing;
+ function set(k,v){
+  opts[k]=v;opts.q=input.value.trim();
+  if(k==="key"||k==="group"){
+   if(k==="group")opts.topic=opts.area="";
+   if(k==="key"&&v)opts.group="项目资料";
+   if(k==="group"&&v!=="项目资料")opts.key="";
+   projectFilter.value=opts.key||"";groupFilter.value=opts.group||""
+  }
+  if(k==="area")opts.topic="";
+  render()
+ }
+ function breakdown(tree){
+  facets.replaceChildren();
+  if(opts.group!=="项目资料")return;
+  const line=(label,key,entries)=>{
+   const strip=div("facet-choices");
+   if(opts[key]&&!entries.some(([k])=>k===opts[key]))entries.unshift([opts[key],0]);
+   for(const [name,n] of [["",entries.reduce((sum,x)=>sum+x[1],0)],...entries]){
+    const b=btn(name||"全部",()=>set(key,name),"","facet-option");
+    b.setAttribute("aria-pressed",String((opts[key]||"")===name));
+    b.append(span("",count(n)));strip.append(b)
+   }
+   facets.append(div("facet-line",sub(label),strip))
+  };
+  const values=Object.entries(tree).map(([k,v])=>[k,Object.values(v).reduce((a,b)=>a+b,0)]);
+  values.sort(compareAreas);
+  if(values.length||opts.area)line("专业分类","area",values);
+  if(opts.area)line("资料类型","topic",Object.entries(tree[opts.area]||{}).sort((a,b)=>b[1]-a[1]))
+ }
  const groups=["项目资料","设备资料","工程知识","程序库","Skill 与工具","软件与模板","其他资料"];
- const types=["pdf","xlsx","docx","md","xml","eds","gsd","kop","isp20","edz","elk","dwg","zap20","ap20","scl","zip"];
- const choices=Object.entries(data.protocols).sort((a,b)=>b[1]-a[1]).map(([p,n])=>[p,p+"  ("+n+")"]);
- const protocol=select("通信协议",choices,opts.protocol,v=>set("protocol",v));
- protocol.title="协议数量按统一索引的全部常用文件统计";
- const filters=bar(select("全部分类",groups.map(x=>[x,x]),opts.group,v=>set("group",v)),projectSelect(v=>set("key",v)),
- protocol,select("全部格式",types.map(t=>[t,t.toUpperCase()]),opts.ext,v=>set("ext",v)),btn("重置",()=>go("search"),"refresh","link"),gap(),
+ const groupFilter=select("全部分类",[],"",v=>set("group",v));
+ const projectFilter=select("全部项目",[],"",v=>set("key",v));
+ const protocol=select("通信协议",[],"",v=>set("protocol",v));
+ const format=select("全部格式",[],"",v=>set("ext",v));
+ const menus={group:groupFilter,key:projectFilter,protocol,ext:format};
+ const projects=new Map(data.projects.map(p=>[p.key,p.name]));
+ const label=(k,v)=>k==="key"?projects.get(v)||v:k==="ext"?v.toUpperCase():v;
+ function fillChoices(choices){
+  for(const [k,menu] of Object.entries(menus)){
+   const value=opts[k]||"",counts=choices[k];
+   const entries=Object.entries(counts).filter(([v])=>v);
+   if(k==="group")entries.sort(([a],[b])=>groups.indexOf(a)-groups.indexOf(b));
+   else if(k==="key")entries.sort(([a],[b])=>label(k,a).localeCompare(label(k,b),"zh"));
+   else entries.sort((a,b)=>b[1]-a[1]);
+   if(value&&!counts[value])entries.unshift([value,0]);
+   menu.options.length=1;
+   for(const [v,n] of entries)menu.add(new Option(label(k,v)+" ("+count(n)+")",v));
+   menu.value=value;
+   menu.disabled=!entries.length;
+   menu.title=menu.disabled?"当前范围暂无可选项":"数量已按其他条件筛选"
+  }
+ }
+ function noMatches(){
+  const actions=div("facet-choices");
+  for(const k of ["protocol","ext","topic","area","key","group"]){
+   if(opts[k])actions.append(btn("清除 "+label(k,opts[k]),()=>set(k,""),"","facet-option"))
+  }
+  if(opts.q)actions.append(btn("清除关键词",()=>{input.value="";set("q","")},"","facet-option"));
+  return div("panel no-matches",head(actions.children.length?"当前条件没有交集，可放宽筛选":"当前索引暂无可搜索资料"),actions)
+ }
+ const filters=bar(groupFilter,projectFilter,protocol,format,btn("重置",()=>go("search"),"refresh","link"),gap(),
  btn("设备检索",()=>go("device",{q:$("query").value,protocol:opts.protocol}),"device"),btn("独立搜索",()=>tool("search"),"launch"));
  filters.classList.add("search-filters");
  async function render(start=0){
- const id=++serial;
+ clearTimeout(timer);const id=++serial;
  try{
- const r=await api("query",{...opts,start});
+ const {q,group,key,protocol:channel,ext,area,topic}=opts;
+ const r=await api("query",{q,group,key,protocol:channel,ext,area,topic,start});
  if(serial!==id)return;
+ fillChoices(r.choices);
+ breakdown(r.facets);
  const rows=div("panel");
  const pager=bar(head(count(r.total)+" 条结果"),sub(opts.protocol?"协议来自资料标识，设备支持情况请核对原件":"常用文件，配套文件请到搜索中心查找"),gap());
  if(r.total>40){
@@ -281,16 +412,16 @@ function search(){
   if(start+40<r.total)pager.append(btn("下一页",()=>render(start+40)))
  }
  for(const x of r.items){
-  const row=div("row result",icon("doc"),div("caption",el("strong","",x.name),sub([x.project||x.section,x.kind,x.detail,x.match].filter(Boolean).join("  /  ")),sub(x.path)),gap());
+  const row=div("row result",icon("doc"),div("caption",el("strong","",x.name),sub([...new Set([x.project||x.section,...(x.category||[]),x.kind,x.detail,x.match].filter(Boolean))].join("  /  ")),sub(x.path)),gap());
   if(x.protocols.length)row.append(span("tag blue protocol-tag",x.protocols.join(" · ")));
   if(/\.md$/i.test(x.name))row.append(btn("预览",()=>read(x.path,"preview"),"","link"));
   row.append(starButton("file",x.path),copyButton(absolute(x.path)),btn("定位",()=>run("locate",{path:x.path}),"folder"));rows.append(row)
  }
- output.replaceChildren(pager,r.total?rows:empty("没有匹配结果，试试缩短型号或清除筛选条件"));
+ output.replaceChildren(pager,r.total?rows:noMatches());
  window.scrollTo(0,0)
  }catch(e){if(id===serial)output.replaceChildren(empty(e.message))}
  }
- page.append(form,filters,output);render();$("query").focus()
+ page.append(form,filters,facets,output);render();$("query").focus()
 }
 function mappingDetail(r){
  const kind=r.vm?"vm":"file";
@@ -332,6 +463,29 @@ function tia(){
  bar(projectSelect(v=>{opts.key=v;render()}),select("全部来源",[["local","本机"],["vm","虚拟机"]],opts.side,v=>{opts.side=v;render()}),
  select("全部登记状态",status,opts.status,v=>{opts.status=v;render()}),btn("重置",()=>go("tia"),"refresh","link"),gap(),sub("上次盘点清单 "+stamp(data.tiaTime)+"，现场版本另核")),rows);render()
 }
+function notesButton(key,label="Obsidian",cls="btn"){
+ const b=btn(label,()=>openNotes(key,b),"notes",cls+" obs-link","在 Obsidian 打开本地导航");
+ return b
+}
+async function openNotes(key,button,action="open"){
+ if(button)button.disabled=true;
+ try{
+  const r=await api("obsidian",{key,action});
+  if(action==="folder"||action==="manager")return;
+  if(r.opened){if(dialog.open&&$("inside").querySelector(".obs-setup"))dialog.close();toast("已请求在 Obsidian 中打开导航");return}
+  const call=(title,op,kind,style="btn")=>{
+   const b=btn(title,()=>openNotes(key,b,op),kind,style);return b
+  };
+  modal("Obsidian · 本地导航",div("note obs-setup",r.ready?"导航库已关联":"复制下方路径，点“管理仓库”，选择“打开本地仓库”并粘贴路径。首次启动时也可选 Open folder as vault。"),
+   div("path",r.path,gap(),copyButton(r.path)),
+   sub("仅同步导航标题、状态与链接。原库和工程文件保持原位。"),
+   bar(call("打开文件夹","folder","folder"),!r.ready?call("管理仓库","manager","launch"):null,gap(),
+    call(r.ready?"打开导航":"检查关联并打开","open","notes","primary")))
+ }catch(e){
+  if(dialog.open)$("inside").prepend(div("warn",e.message));else toast(e.message)
+ }
+ finally{if(button)button.disabled=false}
+}
 function resources(){
  const groups={
  book:[["doc","kb","工程知识索引"],["doc","lessons","历史错误与检查项"],["doc","selection","电气选型说明"],["group","工程知识","搜索知识条目"],["folder","kb","打开知识库目录"]],
@@ -344,6 +498,7 @@ function resources(){
  b.append(gap(),icon("arrow"));box.append(b)
  }
  page.append(box);
+ if(current==="code")page.append(bar(btn("查看程序关系",()=>go("book",{tab:"module",graph:true}),"book"),notesButton("module")))
  if(current==="book")page.append(bar(btn("设备检索",()=>go("device"),"device"),btn("EDZ 部件库",()=>go("device",{family:"EPLAN 部件"}),"folder"),btn("通用模板",()=>folder("templates"),"folder"),btn("会议记录",()=>folder("meetings"),"folder")));
  if(current==="skill")page.append(div("note","此处可查阅登记和使用说明。打开工作台不会调用或安装 Skill。"))
 }

@@ -20,6 +20,14 @@ JOBS = (("indexes/deviceSearch/buildDeviceIndex.py",), ("tiaManager/catalog.py",
 
 def verify():
     files = json.loads((HERE / "assets" / "manifest.json").read_text("utf-8"))
+    updates = json.loads((HERE / "assets" / "systemUpdates.json").read_text("utf-8"))
+    if not isinstance(updates, dict) or any(
+        not rel.startswith(("system/workplaceHub/", "system/indexes/workplaceSearch/"))
+        or Path(rel).suffix not in {".py", ".css", ".js", ".html", ".md"}
+        or any(part.startswith(".") for part in rel.split("/")) for rel in updates
+    ):
+        raise ValueError("增量清单仅允许工作台和检索工具源码")
+    files.update(updates)
     for rel, expected in files.items():
         parts = rel.split("/")
         path = ASSETS

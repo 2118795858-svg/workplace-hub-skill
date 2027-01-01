@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 
+VERSION = "1.4.0"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 IA = "projects/industrial-automation"
@@ -30,6 +31,7 @@ TOOLS = {
     "report": REPORT + ".html",
 }
 DOCS = {
+    "changes":"system/workplaceHub/CHANGELOG.md",
     "devices":"shared/devices/README.md",
     "intro":"README.md", "help":"system/workplaceHub/README.md",
     "rules":"AGENTS.md", "kb":"knowledgeBase/README.md",
@@ -48,6 +50,8 @@ FOLDERS = {"root":"", "ia":IA, "kb":"knowledgeBase", "library":"shared/programLi
 SUBDIRS = ("","automation/plc","automation/hmi","automation/robot","automation/ioAndNetwork",
            "electrical/eplan","electrical/bom","design","commissioning","deliverables")
 STATIC = {"/":("index.html","text/html"), "/ui.css":("ui.css","text/css"),
+          "/knowledgeCenter.js":("knowledgeCenter.js","text/javascript"),
+          "/knowledgeCenter.css":("knowledgeCenter.css","text/css"),
           "/inbox.js":("inbox.js","text/javascript"), "/inbox.css":("inbox.css","text/css"),
           "/filing.js":("filing.js","text/javascript"), "/filing.css":("filing.css","text/css"),
           "/personal.js":("personal.js","text/javascript"), "/personal.css":("personal.css","text/css"),
@@ -182,6 +186,24 @@ def snapshots(key):
         return []
 
 
+def project_category(r):
+    parts=r.path.casefold().split("/")
+    if parts[:2]==["projects","intake"]:
+        return "收件箱",r.kind
+    area,topic,sub=(parts[3:-1]+[""]*3)[:3]
+    if area=="automation":
+        if topic=="plc":
+            return "PLC",{"backups":"工程备份","source":"源程序","documentation":"程序文档",
+                         "exports":"导出文件","audits":"程序审查"}.get(sub,r.kind)
+        return {"hmi":"HMI","robot":"机器人","ioandnetwork":"I/O 与网络",
+                "integration":"系统集成","tools":"调试工具"}.get(topic,"自动化"),r.kind
+    if area=="electrical":
+        return {"eplan":"EPLAN","bom":"BOM 与采购"}.get(topic,"电气图纸"),r.kind
+    return {"requirements":"需求与协议","design":"设计方案","mechanical":"机械图纸",
+            "references":"参考资料","archive":"历史归档","deliverables":"项目交付",
+            "commissioning":"调试验证","":"项目说明"}.get(area,"其他项目资料"),r.kind
+
+
 class Catalog:
     def __init__(self,personal_dir=None):
         self.data = None
@@ -190,7 +212,7 @@ class Catalog:
         self.inspector=module("system/workplaceHub/duplicates.py","wpDuplicates").Inspector(local)
         self.people=module("system/workplaceHub/personal.py","wpPersonal")
         self.personal=self.people.Personal(personal_dir or HERE/".personal")
-        self.inbox=None
+        self.inbox=self.ai=self.knowledge=None
 
     def intake(self,args):
         if not self.data:
@@ -202,10 +224,16 @@ class Catalog:
                 module(DEVICE+"/buildDeviceIndex.py","wpIntakeDevices"),device_catalog,module(),
                 "system/tiaManager/projectMap.json",owner=self.personal.path.stem)
         op=args["op"]
+        if op.startswith("inboxAi"):
+            if self.ai is None:
+                self.ai=module("system/workplaceHub/aiReview.py","wpAiReview").Session(self.inbox)
+            return self.ai.handle(args)
+        if op=="inboxStamp":
+            return str(local("projects/intake").stat().st_mtime_ns)
         if op=="inboxScan":
             if any("博图清单" in x for x in self.data["warnings"]):
                 raise ValueError("博图清单不可用，暂时无法确认工程引用。请修复清单后刷新。")
-            return self.inbox.start(self.projects,self.data["tia"])
+            return self.inbox.start(self.projects,self.data["tia"],self.records)
         if op=="inboxStatus":
             return self.inbox.status()
         if op in ("inboxCopyPlan","inboxCopyConfirm"):
@@ -214,6 +242,8 @@ class Catalog:
             return self.inbox.history()
         if op in ("inboxRules","inboxRulePreview","inboxRuleConfirm"):
             return self.inbox.manage_rules(args)
+        if op=="inboxAdjustPlan":
+            return self.inbox.prepare(args,adjust=True)
         if op in ("inboxPlan","inboxUndoPlan"):
             return self.inbox.prepare(args,undo=op=="inboxUndoPlan")
         if op=="inboxConfirm":
@@ -239,6 +269,7 @@ class Catalog:
         raise ValueError("条目不在当前清单中，请刷新索引或核对路径。")
 
     def refresh(self):
+        self.knowledge=None
         warnings=[]
         report=load_json(REPORT+".json",{"time":str,"counts":dict,"findings":list,"steps":list},warnings,"检查报告")
         tia=load_json("system/tiaManager/projectMap.json",{"time":str,"rows":list,"vm":list,"projects":dict},warnings,"博图清单")
@@ -247,7 +278,9 @@ class Catalog:
         except (sqlite3.Error,OSError,ImportError,ValueError,KeyError,TypeError,AttributeError, SyntaxError):
             warnings.append("统一索引不可用，请打开搜索中心按 F5 后刷新")
             info, self.records = {}, []
+        self._ordered_source=self._ordered=None
         self.paths={r.path for r in self.records}
+        self.categories={r.path:project_category(r) for r in self.records if r.section=="项目资料"}
         self.protocols=protocol_map(self.records)
         counts={}
         for labels in self.protocols.values():
@@ -294,7 +327,7 @@ class Catalog:
                     candidates=[v for v in (r.get("candidates") or []) if isinstance(v,str)],
                     version=r.get("tia",""),modified=r.get("modified",""),
                     reason=r.get("reason","")))
-        self.data=dict(projects=sorted(projects.values(),key=lambda p:(-p["latest"],p["key"])),
+        self.data=dict(version=VERSION,projects=sorted(projects.values(),key=lambda p:(-p["latest"],p["key"])),
             index={k:info.get(k) for k in ("total","main","updated")},
             report={k:report.get(k) for k in ("time","deep","steps","findings","counts","metrics")} if report else None,
             tia=rows,tiaTime=tia.get("time"),warnings=warnings,root=str(ROOT),protocols=counts,personal=personal,
@@ -308,20 +341,62 @@ class Catalog:
         ext=args.get("ext","")[:18].lower().strip(". ")
         if not self.data["index"]["updated"]:
             raise ValueError("请先更新统一索引")
-        subset=self.records
         protocol=args.get("protocol","")
-        if protocol:
-            subset=[r for r in subset if protocol in self.protocols[r.path]]
-        if project:
-            subset=[r for r in subset if r.path.startswith(IA+"/"+project+"/")]
-        hits=self.engine.search(subset,q,section=group,ext=ext)
+        scoped=group=="项目资料" or (project and not group)
+        area=args.get("area","") if scoped else ""
+        topic=args.get("topic","") if area else ""
+        # Count alternatives before pagination. A menu ignores its own selection,
+        # retaining the keyword and every other compatible constraint.
+        choices={k:{} for k in ("group","key","protocol","ext")}
+        def add(k,v):
+            counts=choices[k]
+            counts[v]=counts.get(v,0)+1
+        facets={}
+        hits=[]
+        if not q and getattr(self,"_ordered_source",None) is self.records:
+            candidates=self._ordered
+        else:
+            candidates=self.engine.search(self.records,q)
+            if not q:
+                self._ordered_source,self._ordered=self.records,candidates
+        for r,src in candidates:
+            labels=self.protocols[r.path]
+            key=r.path.split("/",3)[2] if r.path.startswith(IA+"/") else ""
+            g=not group or r.section==group
+            p=not project or key==project
+            t=not protocol or protocol in labels
+            e=not ext or r.ext==ext
+            if scoped and g and p and t and e:
+                a,b=self.categories.get(r.path,("其他项目资料",r.kind))
+                counts=facets.setdefault(a,{})
+                counts[b]=counts.get(b,0)+1
+            if area:
+                a,b=self.categories.get(r.path,("",""))
+                if a!=area or (topic and b!=topic):
+                    continue
+            if p and t and e:
+                add("group",r.section)
+            if g and t and e and key in self.projects:
+                add("key",key)
+            if g and p and e:
+                for label in labels:
+                    add("protocol",label)
+            if g and p and t:
+                add("ext",r.ext)
+                if e:
+                    hits.append((r,src))
         start=max(0,int(args.get("start",0)))
-        return dict(total=len(hits),items=[dict(name=r.name,path=r.path,kind=r.kind,section=r.section,
+        return dict(total=len(hits),facets=facets,choices=choices,protocolCounts=choices["protocol"],
+                    items=[dict(category=self.categories.get(r.path),name=r.name,path=r.path,kind=r.kind,section=r.section,
                     project=r.project,mtime=r.mtime,detail=r.detail,match=src,protocols=self.protocols[r.path])
                     for r,src in hits[start:start+40]])
 
     def dispatch(self,args):
         op=args["op"]
+        if op=="knowledgeExpand":
+            if self.ai is None:
+                raise ValueError("请先启用在线辅助")
+            return self.ai.handle(args)
         if op.startswith("inbox"):
             return self.intake(args)
         if op=="duplicateStart":
@@ -359,6 +434,15 @@ class Catalog:
             state=self.personal.apply(args,self.validate_entry)
             self.data["personal"]=state
             return state
+        if op in ("knowledge","obsidian"):
+            if self.knowledge is None or op=="obsidian":
+                center=module("system/workplaceHub/knowledgeCenter.py","wpKnowledge")
+                registry=module(INDEX+"/knowledge.py","wpRegistry")
+                self.knowledge=(center,center.snapshot(self,registry,doc))
+            center,content=self.knowledge
+            if op=="obsidian":
+                return center.open_notes(content,local,args.get("key","home"),args.get("action","open"))
+            return center.query(content,center,args.get("q",""),args.get("smart") is True,args.get("terms"))
         if op=="query":
             return self.query(args)
         key=args.get("key","")
@@ -436,8 +520,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             size=int(self.headers.get("Content-Length","0"))
             if self.path=="/intake-file":
-                if (self.headers.get("Content-Type")!="application/octet-stream" or
-                        self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length",[]))!=1):
+                if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length",[]))!=1:
+                    raise ValueError("文件传输格式无效")
+                # Windows may reset a socket with unread data before the browser sees the rejection.
+                stream=self.rfile
+                if 0<size<=65536:
+                    import io
+                    self.connection.settimeout(5)
+                    stream=io.BytesIO(self.rfile.read(size))
+                if self.headers.get("Content-Type")!="application/octet-stream":
                     raise ValueError("文件传输格式无效")
                 self.connection.settimeout(60)
                 with LOCK:
@@ -445,12 +536,6 @@ class Handler(BaseHTTPRequestHandler):
                     if box is None or box.busy:
                         raise ValueError("请等待收件箱就绪后重试")
                     s.deadline=time.monotonic()+900
-                # Drain small requests before the filename checks to avoid a Windows TCP reset
-                # when a conflicting or unsupported file is rejected before reading its body.
-                stream=self.rfile
-                if 0<size<=65536:
-                    import io
-                    stream=io.BytesIO(self.rfile.read(size))
                 result=box.receive(stream,self.headers.get("X-File-Name",""),size)
                 return self.send(200,json.dumps(result).encode())
             if not 0<size<=32768:
@@ -459,7 +544,17 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 op=args["op"]
                 s.deadline=time.monotonic()+(15 if op=="leave" else 900)
-                result={} if op in ("ping","leave") else s.catalog.dispatch(args)
+                if op=="leave" and s.catalog.ai is not None:
+                    s.catalog.ai.handle(dict(op="inboxAiMode",enabled=False))
+                if op in ("inboxAiAsk","knowledgeExpand"):
+                    assistant=s.catalog.ai
+                    if assistant is None:
+                        raise ValueError("请先开启在线辅助")
+                else:
+                    result={} if op in ("ping","leave") else s.catalog.dispatch(args)
+            # Keep search and local review responsive while the provider is answering.
+            if op in ("inboxAiAsk","knowledgeExpand"):
+                result=assistant.handle(args)
             payload=json.dumps(result,ensure_ascii=False).encode()
         except (OSError,KeyError,TypeError,ValueError,AttributeError,sqlite3.Error) as e:
             message=str(e) if isinstance(e,ValueError) else "入口或文件暂不可用，请核对原路径并刷新工作台"

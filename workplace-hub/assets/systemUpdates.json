@@ -1,0 +1,18 @@
+{
+  "system/indexes/workplaceSearch/knowledge.py": "3c8cbfcc44d5a5df1bac587656c0837b0acb2c4b804f79019d05350817a0d005",
+  "system/workplaceHub/CHANGELOG.md": "299ded43d9c8de05e1231c26e0aac3ba3b187821e76c102fead1604797157379",
+  "system/workplaceHub/README.md": "9b3f96e84921fa67ac98c51e9e1026d3b5b672e8dcd16860d6b5564e4013fa26",
+  "system/workplaceHub/aiReview.py": "766b4d80c14d53c759963f9c3a535ead30cd82d23d5e173570bac5a772ca768c",
+  "system/workplaceHub/filing.js": "0a203863791e2d62b449b84a76b715f4a382a3a631bf36831084e24052dc1b43",
+  "system/workplaceHub/hub.py": "564d73ac1a6f450046ea9a739d62ee72c3b647ffec50b30db27221b9e30b2fb3",
+  "system/workplaceHub/inbox.css": "77878251fadee63f2215c7d5252bb80feb17057f5895509b161122865ff379f6",
+  "system/workplaceHub/inbox.js": "8932f323c852e8bc071051984c3f2414f490088618e2778632c1dd22a56fab48",
+  "system/workplaceHub/inbox.py": "7a7467b96fceadd1c3a956dacb75b6f10f264e678deefd2e628ab498b6083233",
+  "system/workplaceHub/inboxTransfer.py": "d1f565d7769d004302f556c99ab9a4446cfb0b5b3c2d430c266792e9028f2243",
+  "system/workplaceHub/intakeRules.py": "208262fa62d31b8fa371d3c61c9933ac47b908ed53cb13d8cbda76c06c582b72",
+  "system/workplaceHub/knowledgeCenter.css": "fee18a804e05910f23846ce733ee37c4deed92d3ecfc60bf5202c64bdfa20412",
+  "system/workplaceHub/knowledgeCenter.js": "54e7e08b152e79d5d6ba838e2d77deb8656963dfaeb1327f49a847960ca7cb7f",
+  "system/workplaceHub/knowledgeCenter.py": "f2a5a7997163985008eecaddcde3e38f83388302f66059ae7f80e8c1991970a0",
+  "system/workplaceHub/ui.css": "81234e71cc4e740f1c82b4d5eaec56d87ece4e4af5f1a2f168e6a6c33cac026d",
+  "system/workplaceHub/ui.js": "f28ffc8de724f8635ef9b23b3aa5164b730692c8d1893f073d9d89f515f80ee9"
+}

@@ -60,7 +60,7 @@ async function filingView(body,report,active,handle,back){
   const kind=select("全部资料类型",payload.kinds.map(k=>[k,k]),initial.kind,()=>{});
   const groups={manual:"共享 · 设备手册",fieldbus:"共享 · 设备说明文件",parts:"共享 · EPLAN 部件"};
   const targets={};
-  for(const p of data.projects)targets[p.key]=Object.fromEntries(Object.entries(report.routes).map(([k,path])=>["projects/industrial-automation/"+p.key+"/"+path,k]));
+  for(const p of data.projects)targets[p.key]=Object.fromEntries(Object.entries(report.routes).map(([k,path])=>["projects/industrial-automation/"+p.key+"/"+path,path==="automation/plc/backups"?"PLC 工程压缩包 / 博图归档":k]));
   for(const key in groups){
    targets["@"+key]={...report.alternatives[key]};
    for(const i of report.items)if(i.group===key&&i.shared)targets["@"+key][i.shared]=i.brand+" "+i.model
