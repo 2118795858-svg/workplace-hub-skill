@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const token=location.hash.slice(1)||sessionStorage.getItem("ticket");
 if(token){sessionStorage.setItem("ticket",token);history.replaceState(null,"","/")}
 const paths={
+ chat:"M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2ZM8 9h8M8 13h5",
  inbox:"M3 14 6 4h12l3 10v6H3zM3 14h5l2 3h4l2-3h5M12 7v5m-2-2 2 2 2-2",
  shelf:"m12 2 3.1 6.4 7 1-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-1Z",
  edit:"m15 5 4 4M4 20l4.7-1 12-12a2.8 2.8 0 0 0-4-4l-12 12Z",
@@ -115,7 +116,7 @@ async function read(key,op="document",previous=null){
  visit("file",d.path)
  }catch(e){toast(e.message)}
 }
-const pages={home:"工作台",inbox:"资料收件箱",shelf:"收藏与最近",list:"项目仪表盘",search:"资料搜索",device:"设备资料",tia:"博图对照",book:"知识库",code:"程序库",skill:"Skill 管理",review:"重复检测",care:"检查与维护"};
+const pages={home:"工作台",chat:"AI 对话",inbox:"资料收件箱",shelf:"收藏与最近",list:"项目仪表盘",search:"资料搜索",device:"设备资料",tia:"博图对照",book:"知识库",code:"程序库",skill:"Skill 管理",review:"重复检测",care:"检查与维护"};
 const remembered={};
 let data,current="home",opts={},serial=0;
 const absolute=path=>data.root+"\\"+path.replaceAll("/","\\");
@@ -130,6 +131,8 @@ function syncAi(){
   entry.lastChild.textContent=active?active.provider:"离线";
   entry.classList.toggle("is-on",!!active)
  }
+ const talk=document.querySelector(".talk-mode");
+ if(talk)talk.textContent=active?"AI · "+active.provider:"离线模式";
  const inbox=document.querySelector(".ai-mode"),kg=document.querySelector(".kg-mode");
  if(inbox){
   inbox.textContent=active?"在线辅助 · "+active.provider:"离线模式";
@@ -223,7 +226,7 @@ function nav(){
  const dock=$("nav");dock.replaceChildren();
  for(const [k,name] of Object.entries(pages)){
  if(k==="book"||k==="review")dock.append(el("hr"));
- const b=btn(name,()=>go(k,remembered[k]||{}),k,k===current?"active":"");
+ const b=btn(name,()=>go(k,k==="chat"&&current==="project"?{key:opts.key}:remembered[k]||{}),k,k===current?"active":"");
  if(k===current)b.setAttribute("aria-current","page");
  if(k==="list")b.append(gap(),span("num",data.projects.length));
  dock.append(b)
@@ -253,7 +256,7 @@ async function go(k,args={}){
   }catch(e){if(id===serial)page.replaceChildren(empty("知识中心暂不可用，请刷新重试"))}
   return
  }
- ;({home,inbox,shelf,list:dashboard,search,device,tia,care,review,code:resources,skill:resources})[k]()
+ ;({home,chat,inbox,shelf,list:dashboard,search,device,tia,care,review,code:resources,skill:resources})[k]()
 }
 function device(){
  if(!window.WorkplaceDevices){
@@ -287,6 +290,83 @@ function searchBox(value,submit){
 }
 const bar=(...a)=>div("bar",...a);
 function link(text,action){const b=btn(text,action,"","link");b.append(icon("arrow"));return b}
+function chat(){
+ const names=new Map(data.projects.map(p=>[p.key,p.name]));
+ let key=names.has(opts.key)?opts.key:"",turn=0;
+ const scope=select("全部项目",Array.from(names),key,k=>{key=k;opts.key=k});
+ const mode=btn("",()=>configureAi(syncAi,null,()=>dialog.close(),"search"),"","btn talk-mode");
+ const feed=div("talk-feed"),input=field("问项目资料、最新程序或归档位置");
+ input.id="query";input.maxLength=160;
+ const send=el("button","primary","提问");send.type="submit";
+ const form=el("form","talk-form",input,send);
+ const samples=[["项目资料","帮我找出项目的 BOM 清单","search"],["最新程序","哪个是最新的 PLC 程序？","code"],["归档检查","检查归档有没有错误","care"]];
+ const welcome=div("talk-welcome",div("talk-mark",icon("chat")),head("想查什么项目资料？"),
+  sub("先在本机查找。你可以直接输入项目名，也可以从上方选择。"),
+  div("talk-examples",...samples.map(([label,q,i])=>btn(div("caption",el("strong","",label),sub(q)),()=>ask(q),i,"talk-example"))));
+ const reset=()=>{
+  turn++;key=opts.key=scope.value=input.value="";feed.replaceChildren(welcome);send.disabled=scope.disabled=false;input.focus()
+ };
+ const top=bar(scope,gap(),mode,btn("清空",reset,"refresh","link"));
+ top.classList.add("talk-top");
+ const caption=sub("对话仅在当前页面保留。在线扩展需另行确认，不会自动移动文件。");
+ const pane=div("talk panel",top,feed,div("talk-compose",form,caption));
+ page.append(pane);syncAi();feed.append(welcome);input.focus();
+ function expand(q,k){
+  if(!workplaceAi?.scopes.includes("search")){
+   configureAi(syncAi,null,()=>{dialog.close();if(workplaceAi?.scopes.includes("search"))expand(q,k)},"search");return
+  }
+  const active=workplaceAi,draft=el("textarea","talk-draft"),status=sub("仅提交下方问题及固定检索指令。请删去客户名和敏感信息，不发送命中资料或过往对话。");
+  draft.value=q;draft.maxLength=160;draft.setAttribute("aria-label","待发送的问题");
+  const confirm=btn("确认发送问题",async()=>{
+   const question=draft.value.trim();if(!question)return;
+   confirm.disabled=draft.disabled=true;status.textContent="正在获取扩展词…";
+   try{
+    const words=await api("knowledgeExpand",{session:active.session,question,confirm:true});
+    if(dialog.open&&confirm.isConnected&&pane.isConnected&&active===workplaceAi){dialog.close();ask(q,k,"",words)}
+   }catch(e){status.textContent=e.message;confirm.disabled=draft.disabled=false}
+  },"","primary");
+  modal("AI 扩展检索词",head(active.provider+" · "+active.host),status,draft,
+   sub("扩展词只用于本机补充检索，不决定项目归属或最新版本。"),bar(btn("取消",()=>dialog.close()),gap(),confirm))
+ }
+ async function ask(q,k=key,choice="",words=[],start=0){
+  if(!q||send.disabled)return;
+  const id=++turn;
+  const card=div("talk-turn",div("talk-question",q),sub("正在查找本机索引…"));
+  welcome.remove();feed.append(card);
+  if(feed.children.length>8)feed.firstChild.remove();
+  send.disabled=scope.disabled=true;
+  try{
+   const a=await api("inboxAiChat",{question:q,key:k,choice,words,start});
+   if(id!==turn||!pane.isConnected)return;
+   key=opts.key=scope.value=a.key;
+   const label=names.get(key)||(a.choices.length?"待选择":"全部项目");
+   card.lastChild.remove();
+   card.append(div("talk-source",label+"  /  "+(words.length?"AI 扩展 · 本机匹配":"本机查询")),head(a.title),sub(a.note));
+   if(words.length)card.append(sub("扩展词　"+words.join(" · ")));
+   if(a.choices.length)card.append(bar(...a.choices.map(code=>btn(names.get(code),()=>ask(q,code,code,words),"","chip"))));
+   const rows=div("talk-rows");
+   for(const r of a.items){
+    if(!r.path){rows.append(sub(r.label));continue}
+    const parts=r.path.split(/[\\/]/),name=parts.pop(),p=names.get(parts[2]);
+    const detail=div("caption",el("strong","",name),sub([!key&&p,r.label,r.mtime&&date(r.mtime)].filter(Boolean).join(" · ")),
+     sub(r.vm?r.path:parts.slice(3).join("/")));
+    rows.append(div("talk-result",icon(r.vm?"tia":"doc"),detail,copyButton(r.vm?r.path:absolute(r.path)),
+      r.vm||r.unavailable?null:btn("定位",()=>run("locate",{path:r.path}),"","link")))
+   }
+   if(rows.childElementCount)card.append(rows);
+   const actions=bar();
+   if(a.intent==="files"&&!words.length)actions.append(btn("AI 扩展检索",()=>expand(q,a.key),"chat","link talk-expand"));
+   if(a.intent==="audit")actions.append(btn("查看归档历史",()=>go("inbox",{history:true}),"clock","link"));
+   if(a.intent==="latest"&&a.title.includes("PLC"))actions.append(btn("博图对照",()=>go("tia",{key:a.key}),"tia","link"));
+   if(a.key)actions.append(btn("查看项目",()=>project(data.projects.find(p=>p.key===a.key)),"folder","link"));
+   if(a.total>start+a.items.length)actions.append(gap(),btn("下一组",()=>ask(q,a.key,choice,words,start+a.items.length)));
+   if(actions.childElementCount)card.append(actions);
+  }catch(e){card.lastChild.textContent=e.message}
+  finally{if(id===turn){send.disabled=scope.disabled=false;feed.scrollTop=card.offsetTop-feed.offsetTop;input.focus({preventScroll:true})}}
+ }
+ form.onsubmit=e=>{e.preventDefault();const q=input.value.trim();if(q&&!send.disabled){input.value="";ask(q)}}
+}
+
 function home(){
  const direct=q=>go("search",{q});
  const hero=div("hero",head("搜索工作区"),searchBox("",direct),

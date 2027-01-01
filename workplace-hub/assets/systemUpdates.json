@@ -1,18 +1,18 @@
 {
   "system/indexes/workplaceSearch/knowledge.py": "3c8cbfcc44d5a5df1bac587656c0837b0acb2c4b804f79019d05350817a0d005",
-  "system/workplaceHub/CHANGELOG.md": "6fad0fb306ee90edb473ab07564beb33b74d0c884b12ac113c90a93fee1cd24c",
-  "system/workplaceHub/README.md": "8d4fdd8432fb24992c332f739374ea71ac106e739121f8fc6c77a82b4442df22",
-  "system/workplaceHub/aiReview.py": "79d655aa3f3bfb78a488942693000ed8f36b9f0d9427ceee46b572dbe443d218",
+  "system/workplaceHub/CHANGELOG.md": "eda8116717191248bff543c52a0d2d74e97c36510159346f681f41d3e8dd5e83",
+  "system/workplaceHub/README.md": "fadce57908af6f2940b81b19bfecbbceb77097b754738b2c61ee5682eeb4687d",
+  "system/workplaceHub/aiReview.py": "eaf39115efe7fa21e81cf3f42b3332de8a32502e50d8cbdaef3c6c9d31a76851",
   "system/workplaceHub/filing.js": "0a203863791e2d62b449b84a76b715f4a382a3a631bf36831084e24052dc1b43",
-  "system/workplaceHub/hub.py": "5fb00477d011d928fe24e20ba3e9a7703399d6c561e45b47b245f8deb5dc1cdc",
+  "system/workplaceHub/hub.py": "b1af14dbf5542cc2b72c88da74b7cd358bf158cb929fb7f91e1c70cb9bcd0da8",
   "system/workplaceHub/inbox.css": "77878251fadee63f2215c7d5252bb80feb17057f5895509b161122865ff379f6",
-  "system/workplaceHub/inbox.js": "0cb3914cd970d3346a4e027f1441bbb96011d210570bde1681b2829fda58ebe8",
+  "system/workplaceHub/inbox.js": "8707777ab60430a78165836ee1bb5a3e2813276a76daee57861386bc9be98744",
   "system/workplaceHub/inbox.py": "7a7467b96fceadd1c3a956dacb75b6f10f264e678deefd2e628ab498b6083233",
   "system/workplaceHub/inboxTransfer.py": "d1f565d7769d004302f556c99ab9a4446cfb0b5b3c2d430c266792e9028f2243",
   "system/workplaceHub/intakeRules.py": "208262fa62d31b8fa371d3c61c9933ac47b908ed53cb13d8cbda76c06c582b72",
   "system/workplaceHub/knowledgeCenter.css": "fee18a804e05910f23846ce733ee37c4deed92d3ecfc60bf5202c64bdfa20412",
   "system/workplaceHub/knowledgeCenter.js": "35192d3baf09732918be192b6ecd6579d7dabfae0d0298c405f86147ebb4d79b",
   "system/workplaceHub/knowledgeCenter.py": "f2a5a7997163985008eecaddcde3e38f83388302f66059ae7f80e8c1991970a0",
-  "system/workplaceHub/ui.css": "b12dde82dfbe8f19fc6d3c408c969ffaf3fefb54b359f5c27988265f8e04ae02",
-  "system/workplaceHub/ui.js": "940a375e92081472ecaada78cb814320c78a5244327606e762d07a6dbdd694e7"
+  "system/workplaceHub/ui.css": "e0d6fbca3c8d0c273976a4a0911e1222d076cf56ba1ed8a0c0548cd729529d82",
+  "system/workplaceHub/ui.js": "9b5c54ed95ad4ea4c8a78a8982844a4849a4cd30d0b49017f63f75dbba33a954"
 }

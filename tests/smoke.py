@@ -159,6 +159,17 @@ def exercise(root):
         else:
             raise AssertionError("Offline mode must revoke pending requests")
         network.assert_not_called()
+    with patch("http.client.HTTPSConnection") as network,patch("subprocess.run") as agent:
+        ask=dict(op="inboxAiChat",question="帮我查样例单元的设计方案")
+        found=c.dispatch(ask)
+        assert found["key"]=="demoCell" and found["total"]==2
+        assert c.dispatch(dict(ask,question="最新程序"))["intent"]=="choose"
+        assert c.dispatch(dict(ask,question="哪个是最新的 PLC 程序",key="demoCell"))["intent"]=="latest"
+        assert c.dispatch(dict(ask,question="检查归档错误"))["intent"]=="audit"
+        assert c.dispatch(dict(ask,question="删除项目资料"))["intent"]=="choose"
+        network.assert_not_called()
+        agent.assert_not_called()
+    print("PASS offline project dialogue, version scope, read-only archive review")
     ai=hub.module("system/workplaceHub/aiReview.py","smokeAgent")
     client=ai.Session(None)
     mode=dict(op="inboxAiMode",enabled=True,provider="Codex",scopes=["search"],limit=1)

@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 IA = "projects/industrial-automation"
@@ -227,6 +227,8 @@ class Catalog:
         if op.startswith("inboxAi"):
             if self.ai is None:
                 self.ai=module("system/workplaceHub/aiReview.py","wpAiReview").Session(self.inbox)
+            if op=="inboxAiChat":
+                return self.ai.dialogue(self,args)
             return self.ai.handle(args)
         if op=="inboxStamp":
             return str(local("projects/intake").stat().st_mtime_ns)

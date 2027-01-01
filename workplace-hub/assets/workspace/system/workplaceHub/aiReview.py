@@ -216,6 +216,9 @@ def describe(box,item,history):
 
 
 class Session:
+    def dialogue(self,catalog,args):
+        return dialogue(catalog,args)
+
     def __init__(self,box):
         self.box=box
         self.lock=threading.RLock()
@@ -385,3 +388,222 @@ def validate(answers,packet,mapping):
             raise ValueError(error)
         results[n]=dict(project=mapping.get(p,""),route=route,reason=str(a.get("reason",""))[:150])
     return [results[i+1] for i in range(len(results))]
+
+# Project dialogue uses the existing common-file index. Never execute an answer or open a program.
+PROJECT_ROOT="projects/industrial-automation/"
+TOPICS=(
+    (r"bom清单|bom表|bom|物料清单|采购清单|设备清单|元件清单",("BOM 与采购",)),
+    (r"i/?o点?表|点位表|点表|信号表|变量表",("I/O 与网络",)),
+    (r"电气图纸?|电路图|原理图|接线图|eplan",("电气图纸","EPLAN")),
+    (r"机械图纸?|装配图",("机械图纸",)),
+    (r"图纸",("机械图纸","电气图纸","EPLAN")),
+    (r"技术协议|需求文档",("需求与协议",)),(r"设计方案",("设计方案",)),
+    (r"调试记录|调试报告|调试资料",("调试验证",)),
+    (r"机器人|robot",("机器人",)),(r"hmi|触摸屏",("HMI",)),(r"plc|博图|tia",("PLC",)))
+AUDIT=r"错放|错归|错分|错档|放错|归错|分错|归档.*(错|异常|问题|正确|核对|检查|复核|合理)|(?:检查|审核|核对|复核|看看|排查).*归档(?:情况|记录|历史|位置)?$"
+LATEST=r"(最新|最近|当前|在用|现用|哪个版本|什么版本|最后一版|最新版|工作版本)"
+PROGRAM=r"程序|工程|备份|版本|博图|plc|tia|zap|虚拟机|本机归档"
+FILLER=r"接下来|再帮我|然后|那么|^那|^再|给我看看|顺便|请问|麻烦|帮我|能否|可以|有没有|给我|找一找|找出|查找|查询|搜索|检索|看看|查看|列出|显示|打开|一下|一份|这个|该项目|本项目|项目|所有|全部|相关|资料|文件夹|文件|在哪里|在哪儿|在哪|有哪些|还有|需要|我要|我想|我|请|找|查|的|呢|吗"
+
+
+def scope_for(rules,projects,q,context,choice):
+    norm=rules.norm
+    labels={k:[norm(s) for s in [k,p["name"],*getattr(rules,"EXTRA",{}).get(k,[])] if len(norm(s))>=2]
+            for k,p in projects.items()}
+    matches={k:max((t for t in names if t in q),key=len,default="") for k,names in labels.items()}
+    hits={k:t for k,t in matches.items() if t and not any(t!=u and t in u for u in matches.values())}
+    keys=set(hits)
+    for t in hits.values():
+        keys.update(k for k,names in labels.items() if any(s.startswith(t) for s in names))
+    if choice and choice in keys:
+        keys={choice}
+    if len(keys)>1:
+        return "",q,sorted(keys)
+    if keys:
+        key=next(iter(keys))
+        for t in sorted(set(hits.values())|set(labels[key]),key=len,reverse=True):
+            q=q.replace(t,"")
+        return key,q,[]
+    if re.search("所有项目|全部项目|跨项目",q):
+        context=""
+    return context,q,[]
+
+
+def program_rows(catalog,records,key,area):
+    tia=[r for r in catalog.data["tia"] if r["key"]==key] if area=="PLC" else []
+    excluded={r["path"] for r in tia if "报废" in str(r["status"])}
+    valid=[r for r in tia if r["path"] not in excluded]
+    current=[r for r in valid if r["vm"] and "用户确认当前使用的虚拟机工作工程" in str(r["note"])]
+    confirmed={r["path"] for r in valid if not r["vm"] and "用户确认的最新本机归档" in str(r["note"])}
+    formats={"PLC":r"z?ap\d+(?:_\d+)?|acd|s7p|project|scl|st|awl|l5x|l5k|prg",
+             "机器人":r"tp|ls|src|mod|jbi|urp|script|zip|rar|7z","HMI":r"hmi|emtp|mtp|exob|cxp|zip|rar|7z"}
+    candidates=[]
+    for r in records:
+        category,topic=catalog.categories[r.path]
+        if r.path in excluded or re.search(r"报废|作废|obsolete|discarded",r.path,re.I):
+            continue
+        if category!=area or "示例" in topic:
+            continue
+        ext=r.ext.lower()
+        archive=area=="PLC" and ext in ("zip","rar","7z") and topic=="工程备份"
+        if not archive and not re.fullmatch(formats[area],ext):
+            continue
+        priority=0 if r.path in confirmed else 1 if area!="PLC" or re.fullmatch(r"z?ap\d+(?:_\d+)?|acd|s7p|project",ext) else 2
+        candidates.append((priority,-r.mtime,r.path,r))
+    rows=[]
+    for priority,_,path,r in sorted(candidates):
+        if len(rows)>=6:break
+        try:
+            st=catalog.inbox.local(path).stat()
+        except (OSError,ValueError):
+            continue
+        label=("本机归档 · 已登记最新" if len(confirmed)==1 else "多份登记冲突 · 待核对") if not priority else "本机候选 · 按索引修改时间"
+        if abs(st.st_mtime-r.mtime)>1:
+            label="索引时间已变化 · 请重新核对"
+        rows.append(dict(path=path,label=label,mtime=st.st_mtime))
+    if confirmed-set(r["path"] for r in rows):
+        rows.insert(0,dict(label="登记的归档未能完整匹配当前索引，请刷新并核对原件"))
+    for r in current[:3]:
+        rows.insert(1,dict(path=r["path"],vm=True,label="虚拟机 · 登记工作工程" if len(current)==1 else "虚拟机登记冲突 · 待核对"))
+    version=catalog.data["personal"].get("projects",{}).get(key,{}).get("version")
+    if version:
+        rows.insert(0,dict(label="项目手动登记版本 · "+str(version)))
+    note="工程包优先于源码。时间仅供排序，同版需核对完整文件名、摘要和变更记录。"
+    if area=="PLC":
+        note+=" 虚拟机依据登记清单，未连接现场。"
+    return ("版本线索 · "+area if rows else "没有可核对的"+area+"程序"),note,rows
+
+
+def check_history(catalog,key):
+    import sqlite3
+    box=catalog.inbox
+    if box.busy:
+        return [],"收件箱忙，未核对历史。"
+    try:
+        history=box.journal.read()
+    except (OSError,sqlite3.Error,ValueError):
+        return [],"归档历史不可读，未核对历史。"
+    issues=[]
+    count=0
+    for row in history:
+        path=row["target"]
+        if not isinstance(path,str) or not path.startswith(PROJECT_ROOT) or not box._active(row):
+            continue
+        owner=path.split("/")[2]
+        if owner not in catalog.projects or (key and owner!=key):
+            continue
+        if count>=200:
+            return issues,"历史仅核对最近 200 条有效项目记录。"
+        count+=1
+        try:
+            st=box.local(path).lstat()
+            if box.duplicates.signature(st)==tuple(json.loads(row["sig"])):
+                continue
+            label="归档后文件发生变化 · 可能是正常更新"
+        except FileNotFoundError:
+            label="历史记录中的目标已找不到"
+        except (OSError,ValueError,TypeError):
+            label="路径或归档记录不可核对"
+        issues.append(dict(path=path,label=label,unavailable=True))
+    return issues,"已核对 "+str(count)+" 条有效归档记录。"
+
+
+def archive_rows(catalog,records,key):
+    rules=catalog.inbox.rules
+    names={k:p["name"] for k,p in catalog.projects.items()}
+    strong={"博图归档","EPLAN 归档","PLC 单文件工程","PLC 源程序","PLC 导出","机器人程序","机械图纸",
+            "采购清单","成本预算","I/O 点表","技术协议","电气图纸"}
+    rows,history=check_history(catalog,key)
+    flagged={r["path"] for r in rows}
+    for r in records:
+        if r.path in flagged:
+            continue
+        key=r.path.split("/")[2]
+        kind=rules.file_type(r.ext.lower(),r.name,"")
+        folder=r.path.split("/",3)[3].rsplit("/",1)[0].casefold()
+        reason=[]
+        if folder.startswith(("design/programanalysis","automation/integration","design/flowcharts","electrical/eplan/legacyworkspace")):
+            continue
+        if kind in strong and not (kind=="电气图纸" and r.ext not in ("dwg","dxf","pdf")):
+            expected=rules.ROUTES[kind]
+            # Permit legacy subfolders and other valid placements in the same discipline.
+            parent=expected.split("/")[0]
+            if parent=="automation":
+                parent=expected.rsplit("/",1)[0] if expected.startswith("automation/plc/") else expected
+            if folder.split("/")[0] in ("automation","electrical","mechanical","requirements") and not (folder+"/").startswith(parent.casefold()+"/"):
+                reason.append(kind+" · 建议核对 "+expected)
+            elif kind in ("博图归档","EPLAN 归档") and not (folder+"/").startswith(expected.casefold()+"/"):
+                reason.append("工程归档 · 建议核对 "+expected)
+        hits=rules.project_hits(names,rules.norm(r.name))
+        if len(hits)==1 and key not in hits:
+            other=next(iter(hits))
+            if other not in getattr(rules,"GENERIC",set()) and not rules.norm(names[key]).startswith(rules.norm(names[other])):
+                reason.append("文件名指向其他项目 · "+names[other])
+        if reason:
+            rows.append(dict(path=r.path,label=" / ".join(reason),mtime=r.mtime))
+    title="发现 "+str(len(rows))+" 项待核对" if rows else "本次范围内未发现明显异常"
+    note=history+" 比对 "+str(len(records))+" 个常用索引文件的名称、类型和目录，跳过部分配套目录。未检查正文，仅供复核。"
+    return title,note,rows
+
+
+def dialogue(catalog,args):
+    rules=catalog.inbox.rules
+    question=args.get("question")
+    context=args.get("key","")
+    choice=args.get("choice","")
+    words=args.get("words",[])
+    start=args.get("start",0)
+    if (not isinstance(question,str) or not 1<=len(question.strip())<=160 or
+        any(k and k not in catalog.projects for k in (context,choice)) or type(start)!=int or start<0 or
+        not isinstance(words,list) or len(words)>8 or any(not isinstance(w,str) or len(w)>32 for w in words)):
+        raise ValueError("请检查问题和选择的项目")
+    key,q,choices=scope_for(rules,catalog.projects,rules.norm(question),context,choice)
+    def reply(title,note="",rows=(),intent="choose",options=()):
+        return dict(title=title,note=note,key=key,intent=intent,choices=list(options),items=rows[start:start+6],total=len(rows))
+    if not choices and key and key==context and not choice and re.search(r"[一-龥a-z0-9]{2,}项目",q) and not re.search("这个项目|该项目|本项目|当前项目",q):
+        name=re.split("项目",q)[0]
+        if re.sub(FILLER+"|这个|当前|本次|在|检查|核对|复核|下|看看|一下","",name):
+            return reply("请确认项目范围","未能识别问题里的项目名。",options=catalog.projects.keys())
+    if choices:
+        return reply("项目名称有多种匹配","请先选定一个项目。",options=choices)
+    if re.search("删除|移动|重命名|覆盖|下载到|执行程序|修改程序|自动归档",q):
+        return reply("对话仅支持只读查询","可以找资料、核对版本或检查归档位置。")
+    audit=bool(re.search(AUDIT,q)) and not (re.search(LATEST,q) and re.search(PROGRAM,q) and not re.search("错误|异常|错放",q))
+    latest=bool(re.search(LATEST,q) and re.search(PROGRAM,q) or re.search("程序版本|哪个程序最新|正在使用的程序",q) or q in ("最新的呢","最新的","最新","虚拟机呢","本机呢"))
+    if not key and (latest or re.search("这个项目|该项目|本项目",q)):
+        return reply("需要先选择项目","请在上方选择项目，或点击下方项目继续。",options=catalog.projects.keys())
+    if not catalog.data["index"].get("updated"):
+        return reply("项目索引暂不可用","请更新本机索引后重试。")
+    prefix=PROJECT_ROOT+(key+"/" if key else "")
+    records=[r for r in catalog.records if r.path.startswith(prefix) and r.path.split("/")[2] in catalog.projects
+             and r.path in catalog.categories and r.name.lower() not in ("readme.md","agents.md")]
+    if audit:
+        return reply(*archive_rows(catalog,records,key),intent="audit")
+    if latest:
+        area="机器人" if re.search("机器人|robot",q) else "HMI" if re.search("触摸屏|hmi",q) else "PLC"
+        return reply(*program_rows(catalog,records,key,area),intent="latest")
+    topics=next(((pattern,areas) for pattern,areas in TOPICS if re.search(pattern,q)),None)
+    term=re.sub(FILLER,"",q)
+    if topics and topics[1]==("PLC",):
+        term=term.replace("程序","")
+    if term in ("程序","版本"):
+        topics=("程序|版本",("PLC","机器人","HMI"))
+    if topics:
+        term=re.sub(topics[0],"",term)
+    term=re.sub("最新|最近|当前|归档包|全部|一览|跨|这个","",term)
+    expansion=[rules.norm(w) for w in words if len(rules.norm(w))>=2]
+    hits=[]
+    for r in records:
+        area,topic=catalog.categories[r.path]
+        name=rules.norm(r.name)
+        text=name+rules.norm(r.path.split("/",3)[3]+area+topic)
+        if topics and area not in topics[1] and not re.search(topics[0],name):
+            continue
+        if term and term not in text and not any(w in text for w in expansion):
+            continue
+        score=(2 if term and term in name else 1 if term and term in text else 0)
+        hits.append((-score,-r.mtime,r.path,dict(path=r.path,label=area+" · "+topic,mtime=r.mtime)))
+    rows=[entry[-1] for entry in sorted(hits)]
+    return reply("找到 "+str(len(rows))+" 份项目资料" if rows else "没有匹配的项目资料",
+                 "按名称、目录与资料分类匹配 · 索引 "+str(catalog.data["index"]["updated"]) if rows else "可缩短关键词、选择项目或用 AI 扩展检索词。",
+                 rows,"files")

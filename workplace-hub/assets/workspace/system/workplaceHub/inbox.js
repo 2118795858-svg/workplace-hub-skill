@@ -95,7 +95,7 @@ function inbox(){
  const where=i=>i.target?.startsWith("shared/")?"共享设备资料":i.project?projectName(i.project):i.candidates.length?"项目待核对":"归属待确认";
  let report,limit=50;
  const chosen=new Set(),drafts=new Map();
- let viewingHistory=false,viewingRules=false;
+ let viewingHistory=opts.history===true,viewingRules=false;delete opts.history;
  const historyButton=btn("归档历史",()=>viewingHistory?render():historyView(),"clock","btn history-toggle");
  intro.insertBefore(historyButton,scan);
  const rulesButton=btn("规则管理",()=>viewingRules?render():openRules(),"list","btn rule-toggle");
