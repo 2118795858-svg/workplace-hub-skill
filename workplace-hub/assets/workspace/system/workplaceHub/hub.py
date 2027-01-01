@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 IA = "projects/industrial-automation"
@@ -546,14 +546,14 @@ class Handler(BaseHTTPRequestHandler):
                 s.deadline=time.monotonic()+(15 if op=="leave" else 900)
                 if op=="leave" and s.catalog.ai is not None:
                     s.catalog.ai.handle(dict(op="inboxAiMode",enabled=False))
-                if op in ("inboxAiAsk","knowledgeExpand"):
+                if op in ("inboxAiAsk","knowledgeExpand","inboxAiProbe"):
                     assistant=s.catalog.ai
                     if assistant is None:
                         raise ValueError("请先开启在线辅助")
                 else:
                     result={} if op in ("ping","leave") else s.catalog.dispatch(args)
             # Keep search and local review responsive while the provider is answering.
-            if op in ("inboxAiAsk","knowledgeExpand"):
+            if op in ("inboxAiAsk","knowledgeExpand","inboxAiProbe"):
                 result=assistant.handle(args)
             payload=json.dumps(result,ensure_ascii=False).encode()
         except (OSError,KeyError,TypeError,ValueError,AttributeError,sqlite3.Error) as e:

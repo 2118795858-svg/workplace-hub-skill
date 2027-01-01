@@ -43,7 +43,7 @@ function knowledgeCenter(){
  const smart=btn("智能检索",()=>{opts.exact=!opts.exact;opts.terms=[];load(true)},"","kg-smart");
  smart.title="在本机解析自然语言，并匹配登记摘要、关键词和原文";
  const remote=btn("AI 扩展",expand,"","btn kg-remote");
- const mode=btn("",()=>configureAi(modeLabel,null,()=>dialog.close()),"","kg-mode");
+ const mode=btn("",()=>configureAi(modeLabel,null,()=>dialog.close(),"search"),"","kg-mode");
  function modeLabel(){
   mode.textContent=workplaceAi?"在线 · "+workplaceAi.provider:"离线";
   mode.title="配置在线辅助，默认仅使用本机数据"
@@ -96,7 +96,7 @@ function knowledgeCenter(){
   graph.observer.observe(canvas);paint()
  }
  async function expand(){
-  if(!workplaceAi){configureAi(modeLabel,null,()=>{dialog.close();expand()});return}
+  if(!workplaceAi||!workplaceAi.scopes.includes("search")){configureAi(modeLabel,null,()=>{dialog.close();if(workplaceAi.scopes.includes("search"))expand()},"search");return}
   const active=workplaceAi,question=el("textarea","kg-question");
   question.maxLength=160;question.placeholder="输入不含客户资料的问题，最多 160 字";
   question.value=input.value.trim();question.setAttribute("aria-label","将发送的问题");
@@ -112,9 +112,9 @@ function knowledgeCenter(){
     opts.terms=words;opts.exact=false;load(true)
    }catch(e){message.textContent=e.message;send.disabled=question.disabled=false}
   },"","primary");
-  modal("AI 扩展检索",div("ai-box",head(active.provider+" · "+active.model),sub(active.host+" · 可能产生 API 费用")),message,question,
+  modal("AI 扩展检索",div("ai-box",head(active.provider+" · "+active.model),sub(active.host+(active.agent?"":" · 可能产生 API 费用"))),message,question,
    sub("返回的关键词将在本机检索，可逐个移除。结果以原文和验证状态为准。"),
-   bar(btn("在线设置",()=>configureAi(modeLabel,null,()=>dialog.close()),"","link"),gap(),btn("取消",()=>dialog.close()),send))
+   bar(btn("在线设置",()=>configureAi(modeLabel,null,()=>dialog.close(),"search"),"","link"),gap(),btn("取消",()=>dialog.close()),send))
  }
  const top=div("kc-top",tabs,gap(),health,notesButton("home"),btn("资料入口",shortcuts,"folder","btn"));
  host.append(top,alerts,controls,expandBar,pane);

@@ -109,9 +109,12 @@ function inbox(){
   modeButton.title="切换分类模式 · 默认离线"
  }
  modeLabel();
- function settings(){return configureAi(modeLabel,()=>aiPreview([],false,false,true),settings)}
+ function settings(){return configureAi(modeLabel,()=>aiPreview([],false,false,true),()=>dialog.close())}
  async function aiPreview(ids,history,names=false,test=false){
-  if(!workplaceAi){settings();return}
+  const permission=history?"history":"inbox";
+  if(!workplaceAi||!workplaceAi.scopes.includes(permission)){
+   configureAi(modeLabel,null,()=>{dialog.close();if(workplaceAi.scopes.includes(permission))aiPreview(ids,history,names,test)},permission);return
+  }
   if(!test&&(!ids.length||ids.length>10)){toast("每次勾选 1 至 10 项");return}
   const active=workplaceAi;
   try{
@@ -142,7 +145,7 @@ function inbox(){
     }
    },"","primary ai-send");
    modal(test?"测试连接 · 虚构示例":"发送前核对 · "+ids.length+" 项",
-    div("ai-box",head(active.provider+" · "+active.model),sub("发送至 "+active.host+"，不含本机路径、文件正文、压缩包或完整项目清单。")),
+    div("ai-box",head(active.provider+" · "+active.model),sub(active.host+" · 请核对发送字段，文件正文及压缩包留在本机。")),
     ...(test?[]:[el("label","ai-toggle",toggle,"附加脱敏文件名线索"),sub(names?"文件名仍可能含客户信息，请逐项检查下方附加线索。":"默认隐藏文件名，项目用代号表示。线索不足时可选择附加。")]),
     summary,packet,status,bar(btn("取消",()=>dialog.close()),gap(),send))
   }catch(e){toast(e.message)}

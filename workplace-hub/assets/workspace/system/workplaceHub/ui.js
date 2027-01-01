@@ -123,43 +123,101 @@ const page=$("page");
 function menu(open){$("sidebar").classList.toggle("open",open);$("shade").hidden=!open}
 $("menu").onclick=()=>menu(true);$("shade").onclick=()=>menu(false);
 let workplaceAi=null;
-async function configureAi(modeLabel,test,after){
-  try{
-   const options=await api("inboxAiConfig");
-   if(!document.body.isConnected)return;
-   if(workplaceAi){
-    const off=btn("切回离线",async()=>{
-     try{await api("inboxAiMode",{enabled:false});workplaceAi=null;modeLabel();dialog.close()}
-     catch(e){toast(e.message)}
-    },"","primary");
-    modal("在线辅助",div("ai-box",head(workplaceAi.provider+" · "+workplaceAi.model),sub(workplaceAi.host)),
-     sub("可在知识库扩展检索词，也可复核收件箱资料。每次发送前预览，调整需另外确认。切回离线将清除本次密钥，无法撤回已发出的请求。"),
-     bar(test?btn("测试连接",test):null,gap(),off));return
-   }
-   const provider=select("选择服务",Object.keys(options).map(p=>[p,p]),Object.keys(options)[0],changed);
-   const model=field("模型名称"),key=el("input"),target=sub("");
-   key.type="password";key.autocomplete="new-password";key.maxLength=512;
-   function changed(){
-    const service=options[provider.value];
-    model.value=service?.model||"";key.value="";
-    key.placeholder=service?.ready?"已检测到 "+service.env+"，留空使用":"仅本次使用，请输入 API Key";
-    target.textContent=service?"仅连接 "+service.host:"请选择服务"
-   }
-   changed();
-   const enable=btn("启用在线辅助",async()=>{
-    enable.disabled=true;
-    try{
-     const result=await api("inboxAiMode",{enabled:true,provider:provider.value,model:model.value,key:key.value});
-     workplaceAi=result;modeLabel();after()
-    }catch(e){toast(e.message)}finally{key.value="";enable.disabled=false}
-   },"","primary");
-   modal("在线辅助设置",div("ai-box",head("当前离线 · 检索和分类在本机完成"),sub("启用后可按需复核，可能产生 API 费用。不会自动发送资料或移动文件。")),
-    div("ai-fields",el("label","","服务",provider),el("label","","模型",model),el("label","ai-wide","API 密钥",key)),
-    sub("密钥仅在本机进程中使用，切回离线可清除。请使用所选服务的专用密钥。"),
-    bar(target,gap(),btn("保持离线",()=>dialog.close()),enable))
-   dialog.addEventListener("close",()=>{key.value=""},{once:true})
-  }catch(e){toast(e.message)}
+function syncAi(){
+ const active=workplaceAi;
+ const entry=document.querySelector(".ai-entry");
+ if(entry){
+  entry.lastChild.textContent=active?active.provider:"离线";
+  entry.classList.toggle("is-on",!!active)
  }
+ const inbox=document.querySelector(".ai-mode"),kg=document.querySelector(".kg-mode");
+ if(inbox){
+  inbox.textContent=active?"在线辅助 · "+active.provider:"离线模式";
+  inbox.classList.toggle("connected",!!active)
+ }
+ if(kg)kg.textContent=active?"在线 · "+active.provider:"离线"
+}
+function aiEntry(){
+ const b=btn("AI 管理",()=>configureAi(),"care","ai-entry","AI 管理中心");
+ b.append(span("",workplaceAi?workplaceAi.provider:"离线"));b.classList.toggle("is-on",!!workplaceAi);return b
+}
+const aiScopes={inbox:"收件箱分类",history:"历史归档复核",search:"检索词扩展"};
+async function configureAi(modeLabel=()=>{},test=null,after=()=>dialog.close(),scope="inbox"){
+ try{
+  const state=await api("inboxAiConfig"),options=state.services;
+  if(workplaceAi&&!state.online){workplaceAi=null;syncAi();modeLabel()}
+  const active=workplaceAi;
+  const usage=div("ac-status",div("",head(active?"在线辅助 · "+active.provider:"离线模式"),
+   sub(active?active.host:"分类与检索在本机完成")),div("ac-meter",el("strong","",state.used+" / "+state.limit),sub("本次调用 · 复用 "+state.hits+" 次")));
+  const note=sub("上限按本次启动累计，失败计次。相同请求 5 分钟内可复用，计数不代表账号余额。");
+  const title="AI 管理中心";
+  if(!active&&state.online){
+   modal(title,sub("另一页面保留了在线授权。请先撤销旧授权，再为当前页面设置。"),
+    bar(gap(),btn("取消",()=>dialog.close()),btn("撤销并切回离线",async()=>{
+     try{await api("inboxAiMode",{enabled:false});dialog.close()}catch(e){toast(e.message)}
+    },"","primary")));return
+  }
+  if(active){
+   const off=btn("切回离线",async()=>{
+    off.disabled=true;
+    try{await api("inboxAiMode",{enabled:false});workplaceAi=null;syncAi();modeLabel();dialog.close()}
+    catch(e){toast(e.message);off.disabled=false}
+   },"","primary ac-off");
+   modal(title,usage,div("ac-row",...Object.entries(aiScopes).map(([id,label])=>div(active.scopes.includes(id)?"ac-enabled":"",label,sub(active.scopes.includes(id)?"已授权":"未授权")))),
+    note,sub("调整权限或服务前请先切回离线。切换会清除临时密钥、预览和缓存，已发送的请求无法撤回。"),
+    bar(test&&active.scopes.includes("inbox")?btn("虚构示例测试",test):null,gap(),off));return
+  }
+  const names=Object.keys(options).sort((a,b)=>Number(!!options[b].agent)-Number(!!options[a].agent));
+  const first=names.find(k=>options[k].agent&&options[k].ready)||names.find(k=>options[k].ready)||names.find(k=>!options[k].agent);
+  const service=select("选择服务",names.map(k=>[k,options[k].agent?k+" · "+(options[k].ready?"已检测":"未检测"):k+" API"]),first,changed);
+  service.remove(0);
+  const limit=select("调用上限",Array.from({length:20},(_,i)=>[String(i+1),(i+1)+" 次"]),String(state.limit),()=>{});
+  limit.remove(0);
+  const model=field("模型名称"),key=el("input"),hint=sub(""),message=sub("");
+  message.setAttribute("role","status");
+  key.type="password";key.autocomplete="new-password";key.maxLength=512;
+  const fields=div("ac-grid",el("label","","模型",model),el("label","","API 密钥",key));
+  const grants=Object.entries(aiScopes).map(([id,label])=>{
+   const box=el("input");box.type="checkbox";box.checked=id===scope;box.value=id;
+   return el("label","",box,label)
+  });
+  const enable=btn("启用在线辅助",async()=>{
+   const provider=service.value,agent=options[provider].agent;
+   const scopes=grants.filter(g=>g.firstChild.checked).map(g=>g.firstChild.value);
+   if(!scopes.length){message.textContent="请至少选择一项授权";return}
+   const args={enabled:true,provider,scopes,limit:Number(limit.value)};
+   if(!agent)Object.assign(args,{model:model.value,key:key.value});
+   enable.disabled=service.disabled=limit.disabled=true;
+   grants.forEach(g=>g.firstChild.disabled=true);
+   try{
+    if(agent){
+     message.textContent="正在本机核对登录方式…";
+     await api("inboxAiProbe",{provider});
+     if(!dialog.open||!enable.isConnected)return
+    }
+    const result=await api("inboxAiMode",args);
+    if(!dialog.open||!enable.isConnected){await api("inboxAiMode",{enabled:false});return}
+    workplaceAi=result;syncAi();modeLabel();after()
+   }catch(e){message.textContent=e.message}
+   finally{key.value="";enable.disabled=service.disabled=limit.disabled=false;grants.forEach(g=>g.firstChild.disabled=false)}
+  },"","primary ac-go");
+  function changed(){
+   const opt=options[service.value];
+   fields.hidden=!!opt.agent;model.value=opt.model;key.value="";message.textContent="";
+   enable.disabled=state.busy||!!opt.agent&&!opt.ready;
+   key.placeholder=opt.ready?"留空使用 "+opt.env:"仅本次使用";
+   hint.textContent=opt.agent?(opt.ready?"通过本机 "+service.value+" 使用现有账号额度。启用时仅核对登录方式。":"未找到支持的可执行文件，请检查安装或 PATH。"):"仅连接 "+opt.host+"，按 API 计费。密钥仅在本次会话使用。"
+  }
+  changed();
+  modal(title,usage,
+   div("ac-grid",el("label","","服务",service),el("label","","本次调用上限",limit)),fields,
+   div("ac-hint",hint,state.detected.length?sub("仅识别，尚未接通 · "+state.detected.join("、")):null),
+   div("ac-block",el("strong","","允许使用 AI 的功能"),div("ac-row",...grants),sub("每次发送前核对内容。AI 仅提供建议，文件调整另行确认。")),
+   note,bar(message,gap(),btn("保持离线",()=>dialog.close()),enable));
+  if(state.busy)message.textContent="上一请求尚未结束，请稍后重新打开";
+  dialog.addEventListener("close",()=>{key.value=""},{once:true})
+ }catch(e){toast(e.message)}
+}
 
 function nav(){
  const dock=$("nav");dock.replaceChildren();
@@ -170,7 +228,7 @@ function nav(){
  if(k==="list")b.append(gap(),span("num",data.projects.length));
  dock.append(b)
  }
- $("foot").replaceChildren(div("hub-help",btn("使用说明",()=>read("help"),"help",""),btn("v"+data.version,()=>read("changes"),"","hub-version","查看更新日志")),btn(span("",data.root),()=>folder("root"),"drive","root",data.root))
+ $("foot").replaceChildren(aiEntry(),div("hub-help",btn("使用说明",()=>read("help"),"help",""),btn("v"+data.version,()=>read("changes"),"","hub-version","查看更新日志")),btn(span("",data.root),()=>folder("root"),"drive","root",data.root))
 }
 const loaded=new Map();
 function asset(src){

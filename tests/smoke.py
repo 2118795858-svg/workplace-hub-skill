@@ -145,7 +145,7 @@ def exercise(root):
     assert row["target"] == hub.IA + "/demoCell/automation/plc/backups" and pack.is_file()
     print("PASS offline PLC recognition, suggested path and scoped search filters")
     assert hub.VERSION in hub.doc(hub.DOCS["changes"])["text"]
-    cfg=c.dispatch(dict(op="inboxAiMode",enabled=True,provider="OpenAI",key="test-only"))
+    cfg=c.dispatch(dict(op="inboxAiMode",enabled=True,scopes=["inbox"],provider="OpenAI",key="test-only"))
     from unittest.mock import patch
     with patch("http.client.HTTPSConnection") as network:
         preview=c.dispatch(dict(op="inboxAiPreview",session=cfg["session"],ids=[row["id"]]))
@@ -159,6 +159,30 @@ def exercise(root):
         else:
             raise AssertionError("Offline mode must revoke pending requests")
         network.assert_not_called()
+    ai=hub.module("system/workplaceHub/aiReview.py","smokeAgent")
+    client=ai.Session(None)
+    mode=dict(op="inboxAiMode",enabled=True,provider="Codex",scopes=["search"],limit=1)
+    def refuse(data):
+        try:
+            client.handle(data)
+        except ValueError:
+            return
+        raise AssertionError("Missing permission or budget check")
+    with patch.object(ai.Codex,"detect",return_value=True),patch.object(ai.Codex,"send",return_value=["PLC"]) as send:
+        refuse(dict(mode,scopes=["unknown"]))
+        session=client.handle(mode)["session"]
+        question=dict(op="knowledgeExpand",question="demo",session=session,confirm=True)
+        refuse(dict(question,op="inboxAiPreview",test=True))
+        refuse(dict(question,op="inboxAiPreview",history=True))
+        refuse(dict(question,confirm=False))
+        send.assert_not_called()
+        assert client.handle(question)==client.handle(question)==["PLC"]
+        refuse(dict(question,question="other"))
+        client.handle(dict(op="inboxAiMode",enabled=False))
+        refuse(question)
+        assert not client.cache and client.used==client.hits==1
+        send.assert_called_once()
+    print("PASS mocked Agent, independent permissions, budget, cache and offline revocation")
     print("PASS offline default, private preview, revoke before send and changelog")
 
 

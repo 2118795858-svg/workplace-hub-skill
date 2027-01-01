@@ -208,3 +208,25 @@ nav,.sidefoot{grid-template-columns:minmax(0,1fr)}
 .ai-fields [hidden]{display:none}
 .ai-wide{grid-column:1/-1}
 @media(max-width:540px){.ai-fields{grid-template-columns:minmax(0,1fr)}}
+
+/* AI 管理中心 */
+#sidebar .ai-entry span{margin-left:auto;font-size:12px;border-radius:6px;background:#ffffff13;padding:3px 7px}
+#sidebar .ai-entry.is-on span{background:#104946;color:#b9fae4}
+.ac-status,.ac-grid,.ac-row,.ac-block,.ac-hint,.ac-grid label,.ac-meter{display:grid;gap:8px}
+.ac-status{grid-template-columns:1fr auto;align-items:center;border-radius:12px;background:#f1f6ff;padding:16px 18px}
+.ac-status h2,.ac-meter strong{font-size:18px;color:#15468c;line-height:1.7}
+.ac-meter{gap:0;text-align:right;font-variant-numeric:tabular-nums}
+.ac-grid{grid-template-columns:1.5fr 1fr;gap:14px}
+.ac-grid[hidden]{display:none}
+.ac-grid label,.ac-row>*{min-width:0;font-size:14px}
+.ac-grid select,.ac-grid input{width:100%;min-width:0}
+.ac-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ac-row>*{display:flex;gap:8px;align-items:center;padding:12px;border-radius:9px;border:1px solid var(--line)}
+.ac-row label{cursor:pointer}
+.ac-row input{accent-color:var(--blue);width:16px;height:16px;min-height:0;margin:0}
+.ac-row label:has(:checked),.ac-enabled{background:#f2f7ff;border-color:#acd0ff;color:#124fa7}
+.ac-row small{margin-left:auto}
+.ac-block{gap:12px}
+.ac-hint{gap:4px}
+#inside .bar small[role=status]:not(:empty){color:#8b5003;flex-basis:100%}
+@media(max-width:620px){.ac-row,.ac-grid{grid-template-columns:1fr}.ac-status{padding:12px}.ac-status h2{font-size:16px}.ac-row>*{padding:9px}}
